@@ -1,6 +1,6 @@
 # Disruptor.go
 
-[English](README.md) | [简体中文](README.zh_CN.md) | [使用手册](docs/design/docs/index.zh.md)
+[English](README.md) | [简体中文](README.zh_CN.md) | [在线手册](https://photowey.github.io/disruptor.go/zh/)
 
 Disruptor.go 在预分配的环形缓冲区中传递事件。生产者申请序列并写入槽位，消费者按进度控制复用。依赖关系可以固定，也可以按事件选择分支。
 
@@ -24,7 +24,7 @@ flowchart TD
 go get github.com/photowey/disruptor.go/pkg/disruptor
 ```
 
-在本仓库运行[示例](examples/basic/main.go)，或将[快速开始](docs/design/docs/quick-start.zh.md)中的程序复制到自己的模块。
+在本仓库运行[示例](examples/basic/main.go)，或将[快速开始](https://photowey.github.io/disruptor.go/zh/quick-start/)中的程序复制到自己的模块。
 
 ```sh
 go run ./examples/basic
@@ -35,16 +35,16 @@ go test -run '^Example' ./pkg/...
 
 | 契约 | 公开包 | 说明 |
 | --- | --- | --- |
-| [发布与背压](docs/design/docs/contracts/publication.zh.md) | `pkg/ringbuffer` · `pkg/sequence` · `pkg/wait` | 申请、批量发布、屏障和槽位复用 |
-| [处理器生命周期](docs/design/docs/contracts/processing.zh.md) | `pkg/disruptor` · `pkg/event` · `pkg/processor` · `pkg/metrics` | 扇出、重试、停止和等待 |
-| [静态依赖图](docs/design/docs/contracts/graphs.zh.md) | `pkg/graph` | 流水线、分支汇合和叶子进度 |
-| [运行时路由](docs/design/docs/contracts/routing.zh.md) | `pkg/runtimegraph` · `pkg/disruptor` | 选路、并发节点、执行器归属 |
-| [变量与表达式](docs/design/docs/contracts/expressions.zh.md) | `pkg/expression` · `pkg/runtimevars` | 变量作用域、类型和数值适配器 |
+| [发布与背压](https://photowey.github.io/disruptor.go/zh/contracts/publication/) | `pkg/ringbuffer` · `pkg/sequence` · `pkg/wait` | 申请、批量发布、屏障和槽位复用 |
+| [处理器生命周期](https://photowey.github.io/disruptor.go/zh/contracts/processing/) | `pkg/disruptor` · `pkg/event` · `pkg/processor` · `pkg/metrics` | 扇出、重试、停止和等待 |
+| [静态依赖图](https://photowey.github.io/disruptor.go/zh/contracts/graphs/) | `pkg/graph` | 流水线、分支汇合和叶子进度 |
+| [运行时路由](https://photowey.github.io/disruptor.go/zh/contracts/routing/) | `pkg/runtimegraph` · `pkg/disruptor` | 选路、并发节点、执行器归属 |
+| [变量与表达式](https://photowey.github.io/disruptor.go/zh/contracts/expressions/) | `pkg/expression` · `pkg/runtimevars` | 变量作用域、类型和数值适配器 |
 
 ## 参与开发
 
-- [架构与所有权](docs/design/docs/architecture.zh.md)
-- [源码检查与本地联调](docs/design/docs/development.zh.md)
+- [架构与所有权](https://photowey.github.io/disruptor.go/zh/architecture/)
+- [源码检查与本地联调](https://photowey.github.io/disruptor.go/zh/development/)
 - [基准场景与计时边界](benchmarks/README.zh_CN.md)
 - [文档维护](docs/design/README.zh.md)
 - [Apache License 2.0](LICENSE)

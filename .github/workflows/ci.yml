@@ -4,9 +4,18 @@ on:
   push:
     branches: [main, dev]
   pull_request:
+  workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
+
+concurrency:
+  group: quality-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  GOWORK: 'off'
 
 jobs:
   compatibility:
@@ -32,9 +41,16 @@ jobs:
       - run: make check
 
   manual:
-    runs-on: ubuntu-latest
+    name: Validate bilingual manual
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
       - uses: astral-sh/setup-uv@v10.4.0
         with:
           cache-dependency-glob: docs/design/uv.lock

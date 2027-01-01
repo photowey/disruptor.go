@@ -1,6 +1,6 @@
 # Disruptor.go
 
-[English](README.md) | [简体中文](README.zh_CN.md) | [Manual](docs/design/docs/index.md)
+[English](README.md) | [简体中文](README.zh_CN.md) | [Online manual](https://photowey.github.io/disruptor.go/)
 
 Disruptor.go passes events through a preallocated ring. Producers claim sequences and fill slots. Consumer progress controls reuse. Dependencies can be fixed or selected separately for each event.
 
@@ -24,7 +24,7 @@ flowchart TD
 go get github.com/photowey/disruptor.go/pkg/disruptor
 ```
 
-Run the [example](examples/basic/main.go) in this checkout, or copy the [quick start](docs/design/docs/quick-start.md) into your own module.
+Run the [example](examples/basic/main.go) in this checkout, or copy the [quick start](https://photowey.github.io/disruptor.go/quick-start/) into your own module.
 
 ```sh
 go run ./examples/basic
@@ -35,16 +35,16 @@ go test -run '^Example' ./pkg/...
 
 | Contract | Public packages | Behavior |
 | --- | --- | --- |
-| [Publication and backpressure](docs/design/docs/contracts/publication.md) | `pkg/ringbuffer` · `pkg/sequence` · `pkg/wait` | Claims, batches, barriers and slot reuse |
-| [Processor lifecycle](docs/design/docs/contracts/processing.md) | `pkg/disruptor` · `pkg/event` · `pkg/processor` · `pkg/metrics` | Fan-out, retry, stopping and waiting |
-| [Static graphs](docs/design/docs/contracts/graphs.md) | `pkg/graph` | Pipelines, joins and leaf progress |
-| [Runtime routing](docs/design/docs/contracts/routing.md) | `pkg/runtimegraph` · `pkg/disruptor` | Route selection, parallel nodes and executor ownership |
-| [Variables and expressions](docs/design/docs/contracts/expressions.md) | `pkg/expression` · `pkg/runtimevars` | Lookup order, types and number adapters |
+| [Publication and backpressure](https://photowey.github.io/disruptor.go/contracts/publication/) | `pkg/ringbuffer` · `pkg/sequence` · `pkg/wait` | Claims, batches, barriers and slot reuse |
+| [Processor lifecycle](https://photowey.github.io/disruptor.go/contracts/processing/) | `pkg/disruptor` · `pkg/event` · `pkg/processor` · `pkg/metrics` | Fan-out, retry, stopping and waiting |
+| [Static graphs](https://photowey.github.io/disruptor.go/contracts/graphs/) | `pkg/graph` | Pipelines, joins and leaf progress |
+| [Runtime routing](https://photowey.github.io/disruptor.go/contracts/routing/) | `pkg/runtimegraph` · `pkg/disruptor` | Route selection, parallel nodes and executor ownership |
+| [Variables and expressions](https://photowey.github.io/disruptor.go/contracts/expressions/) | `pkg/expression` · `pkg/runtimevars` | Lookup order, types and number adapters |
 
 ## Development
 
-- [Architecture and ownership](docs/design/docs/architecture.md)
-- [Source checks and local integration](docs/design/docs/development.md)
+- [Architecture and ownership](https://photowey.github.io/disruptor.go/architecture/)
+- [Source checks and local integration](https://photowey.github.io/disruptor.go/development/)
 - [Benchmark scenarios and timing](benchmarks/README.md)
 - [Manual maintenance](docs/design/README.md)
 - [Apache License 2.0](LICENSE)

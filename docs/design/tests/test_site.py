@@ -1,9 +1,11 @@
 """Check navigation, translations and runnable examples in the built manual."""
 
+import os
 import re
 import unittest
 from html.parser import HTMLParser
 from pathlib import Path
+from unittest.mock import patch
 
 from mkdocs.config import load_config
 
@@ -36,6 +38,25 @@ def blocks(source, language):
 
 
 class Manual(unittest.TestCase):
+    def test_readme_manual_links(self):
+        # A local preview URL must not change the public links in the READMEs.
+        with patch.dict(os.environ):
+            os.environ.pop("DOCS_SITE_URL", None)
+            config = load_config(config_file=str(ROOT / "mkdocs.yml"))
+
+        for filename, label, locale in (
+            ("README.md", "Online manual", ""),
+            ("README.zh_CN.md", "在线手册", "zh/"),
+        ):
+            with self.subTest(readme=filename):
+                text = (ROOT.parent.parent / filename).read_text(encoding="utf-8")
+                self.assertIn(f"[{label}]({config.site_url}{locale})", text)
+                for url in re.findall(r"\]\((https://[^)]+)\)", text):
+                    if url.startswith(config.site_url):
+                        path = url.removeprefix(config.site_url)
+                        self.assertEqual(path.startswith("zh/"), bool(locale), url)
+                        self.assertTrue((SITE / path / "index.html").is_file(), url)
+
     def test_translations_and_navigation(self):
         config = load_config(config_file=str(ROOT / "mkdocs.yml"))
         pages = {p.relative_to(SOURCE) for p in SOURCE.rglob("*.md")}
