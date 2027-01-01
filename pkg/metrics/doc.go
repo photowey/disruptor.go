@@ -12,6 +12,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Package metrics defines backend-neutral instrumentation contracts and
-// low-cardinality metric payloads for producers, waits, and processors.
+// Package metrics defines synchronous observations of publication, waiting,
+// batches, handler execution and processor state. A sink can be called by
+// producers and processors concurrently. Keep callbacks short and synchronize
+// any shared state. Use SinkFunc to subscribe to selected observations.
+//
+// Metrics describe operations after they occur. They do not acknowledge
+// consumption or control backpressure. Runtime graph routing observations
+// use the separate RuntimeGraphMetricsSink interface in package disruptor.
 package metrics

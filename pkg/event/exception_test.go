@@ -52,7 +52,9 @@ func TestRetryExceptionHandlerTracksSequencesAndReset(t *testing.T) {
 		t.Fatalf("new retry handler: %v", err)
 	}
 
-	request := Exception[exceptionTestEvent]{Sequence: 7}
+	request := Exception[exceptionTestEvent]{
+		Sequence: 7,
+	}
 	if got := handler.HandleEventException(request); got != ExceptionActionRetry {
 		t.Fatalf("first action = %v, want retry", got)
 	}
@@ -73,6 +75,9 @@ func TestRetryExceptionHandlerTracksSequencesAndReset(t *testing.T) {
 }
 
 func TestRetryExceptionHandlerRejectsInvalidConfiguration(t *testing.T) {
+	if _, err := NewRetryExceptionHandler[exceptionTestEvent](1, ExceptionAction(255)); err == nil {
+		t.Fatal("expected invalid exhausted action to fail")
+	}
 	if _, err := NewRetryExceptionHandler[exceptionTestEvent](-1, ExceptionActionHalt); err == nil {
 		t.Fatal("expected negative retry count to fail")
 	}

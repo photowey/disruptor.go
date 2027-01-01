@@ -16,7 +16,8 @@ package event
 
 import "context"
 
-// Factory creates the initial value for each ring buffer slot.
+// Factory creates the initial value of each slot during ring construction.
+// Allocate independent mutable storage when slots must not share state.
 type Factory[T any] interface {
 	NewEvent() T
 }
@@ -29,7 +30,9 @@ func (fn FactoryFunc[T]) NewEvent() T {
 	return fn()
 }
 
-// Translator writes producer data into a claimed event slot.
+// Translator initializes a claimed slot before publication. The slot can
+// contain values from an earlier cycle. Overwrite every field a consumer
+// reads, and release all references to the slot before returning.
 type Translator[T any] interface {
 	Translate(request TranslateRequest[T])
 }

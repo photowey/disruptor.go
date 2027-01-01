@@ -16,49 +16,57 @@ package event_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/photowey/disruptor.go/pkg/event"
 )
 
-type exampleEvent struct {
-	Value int64
-}
-
-type exampleTranslator struct {
-	Value int64
-}
-
-func (t exampleTranslator) Translate(request event.TranslateRequest[exampleEvent]) {
-	request.Event.Value = t.Value
-}
-
-type exampleHandler struct{}
-
-func (h exampleHandler) OnEvent(request event.Request[exampleEvent]) error {
-	fmt.Printf("sequence=%d value=%d\n", request.Sequence, request.Event.Value)
-
-	return nil
-}
-
 func Example() {
-	item := exampleEvent{}
-	translator := exampleTranslator{Value: 42}
-	translator.Translate(event.TranslateRequest[exampleEvent]{
-		Context:  context.Background(),
-		Event:    &item,
-		Sequence: 7,
+	ctx := context.Background()
+	translate := event.TranslatorFunc[int](func(request event.TranslateRequest[int]) {
+		*request.Event = 42
+	})
+	handle := event.HandlerFunc[int](func(request event.Request[int]) error {
+		fmt.Printf("sequence=%d value=%d\n", request.Sequence, *request.Event)
+		return nil
 	})
 
-	handler := exampleHandler{}
-	if err := handler.OnEvent(event.Request[exampleEvent]{
-		Context:  context.Background(),
-		Event:    &item,
+	var slot int
+	translate.Translate(event.TranslateRequest[int]{
+		Context:  ctx,
+		Event:    &slot,
+		Sequence: 7,
+	})
+	if err := handle.OnEvent(event.Request[int]{
+		Context:  ctx,
+		Event:    &slot,
 		Sequence: 7,
 	}); err != nil {
 		panic(err)
 	}
-
 	// Output:
 	// sequence=7 value=42
+}
+
+func ExampleRetryExceptionHandler_Clone() {
+	policy, err := event.NewRetryExceptionHandler[int](1, event.ExceptionActionHalt)
+	if err != nil {
+		panic(err)
+	}
+
+	failure := event.Exception[int]{
+		Context:  context.Background(),
+		Sequence: 7,
+		Err:      errors.New("temporary failure"),
+	}
+	fmt.Println(policy.HandleEventException(failure) == event.ExceptionActionRetry)
+	// A second consumer starts with a fresh budget for the same sequence.
+	peer := policy.Clone()
+	fmt.Println(peer.HandleEventException(failure) == event.ExceptionActionRetry)
+	fmt.Println(policy.HandleEventException(failure) == event.ExceptionActionHalt)
+	// Output:
+	// true
+	// true
+	// true
 }

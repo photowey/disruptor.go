@@ -16,6 +16,7 @@ package graph
 
 import (
 	"fmt"
+	"maps"
 	"sort"
 
 	"github.com/photowey/disruptor.go/pkg/event"
@@ -50,17 +51,17 @@ func (g *Graph[T]) BuildPlan() (Plan[T], error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 
-	if g.handled {
+	if g.frozen {
 		return Plan[T]{}, ErrHandled
 	}
-	if err := g.validateLocked(); err != nil {
+	layout, err := g.validateLocked()
+	if err != nil {
 		return Plan[T]{}, err
 	}
+	g.frozen = true
 
-	g.freezeHandledLocked()
-
-	processing := g.processingSnapshotLocked()
-	snapshot := g.snapshotLocked()
+	snapshot := g.snapshotLocked(layout)
+	processing := snapshot.processing()
 	nodes := make(map[string]PlanNode[T], len(g.nodes))
 	for name, node := range g.nodes {
 		nodes[name] = PlanNode[T]{
@@ -68,7 +69,7 @@ func (g *Graph[T]) BuildPlan() (Plan[T], error) {
 			Handler:          node.handler,
 			ExceptionHandler: node.exceptionHandler,
 			Label:            node.label,
-			Metadata:         copyStringMap(node.metadata),
+			Metadata:         maps.Clone(node.metadata),
 		}
 	}
 
@@ -93,9 +94,6 @@ func topologicalOrder(snapshot Snapshot) []string {
 		adjacency[edge.From] = append(adjacency[edge.From], edge.To)
 		inDegree[edge.To]++
 	}
-	for node := range adjacency {
-		sort.Strings(adjacency[node])
-	}
 
 	ready := make([]string, 0, len(snapshot.Nodes))
 	for _, node := range snapshot.Nodes {
@@ -103,7 +101,6 @@ func topologicalOrder(snapshot Snapshot) []string {
 			ready = append(ready, node.Name)
 		}
 	}
-	sort.Strings(ready)
 
 	order := make([]string, 0, len(snapshot.Nodes))
 	for len(ready) > 0 {
@@ -126,9 +123,6 @@ func upstreamByNode(edges []EdgeSnapshot) map[string][]string {
 	upstream := make(map[string][]string)
 	for _, edge := range edges {
 		upstream[edge.To] = append(upstream[edge.To], edge.From)
-	}
-	for name := range upstream {
-		sort.Strings(upstream[name])
 	}
 
 	return upstream

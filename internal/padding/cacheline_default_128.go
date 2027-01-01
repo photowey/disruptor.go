@@ -17,4 +17,5 @@
 package padding
 
 const CacheLineSize = 128
+
 const cacheLineSizeOverridden = false

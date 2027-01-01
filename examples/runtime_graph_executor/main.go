@@ -99,9 +99,17 @@ func main() {
 
 	events := make(chan string, 3)
 	graph := runtimegraph.MustRuntimeGraph[routedOrderEvent]("external-pool-route").
-		MustNode("route", routeOrderHandler{log: events}).
-		MustNode("fraud", branchOrderHandler{name: "fraud", log: events}).
-		MustNode("pricing", branchOrderHandler{name: "pricing", log: events}).
+		MustNode("route", routeOrderHandler{
+			log: events,
+		}).
+		MustNode("fraud", branchOrderHandler{
+			name: "fraud",
+			log:  events,
+		}).
+		MustNode("pricing", branchOrderHandler{
+			name: "pricing",
+			log:  events,
+		}).
 		MustEdge(topology.StartNode, "route").
 		MustEdge(
 			"route",
@@ -128,7 +136,9 @@ func main() {
 
 	if err := d.RingBuffer().PublishEvent(
 		ctx,
-		routedOrderTranslator{orderID: 31},
+		routedOrderTranslator{
+			orderID: 31,
+		},
 	); err != nil {
 		panic(err)
 	}

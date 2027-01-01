@@ -34,11 +34,11 @@ func TestDisruptorHandleGraphPipelineOrdersConsumers(t *testing.T) {
 	d := newGraphTestDisruptor(t, 8)
 	handled := make(chan string, 2)
 	graph := topology.Must[longEvent]("pipeline").
-		MustNode("A", graphHandlerFunc(func(request event.Request[longEvent]) error {
+		MustNode("A", event.HandlerFunc[longEvent](func(request event.Request[longEvent]) error {
 			handled <- "A:" + request.Node.NodeName
 			return nil
 		})).
-		MustNode("B", graphHandlerFunc(func(request event.Request[longEvent]) error {
+		MustNode("B", event.HandlerFunc[longEvent](func(request event.Request[longEvent]) error {
 			handled <- "B:" + request.Node.NodeName
 			return nil
 		})).
@@ -80,14 +80,14 @@ func TestDisruptorHandleGraphJoinWaitsForAllUpstreamNodes(t *testing.T) {
 	releaseB := make(chan struct{})
 	cHandled := make(chan struct{}, 1)
 	graph := topology.Must[longEvent]("join").
-		MustNode("A", graphHandlerFunc(func(request event.Request[longEvent]) error {
+		MustNode("A", event.HandlerFunc[longEvent](func(request event.Request[longEvent]) error {
 			return nil
 		})).
-		MustNode("B", graphHandlerFunc(func(request event.Request[longEvent]) error {
+		MustNode("B", event.HandlerFunc[longEvent](func(request event.Request[longEvent]) error {
 			<-releaseB
 			return nil
 		})).
-		MustNode("C", graphHandlerFunc(func(request event.Request[longEvent]) error {
+		MustNode("C", event.HandlerFunc[longEvent](func(request event.Request[longEvent]) error {
 			cHandled <- struct{}{}
 			return nil
 		})).
@@ -122,10 +122,10 @@ func TestDisruptorHandleGraphJoinWaitsForAllUpstreamNodes(t *testing.T) {
 func TestDisruptorHandleGraphOnlyLeavesGateProducers(t *testing.T) {
 	d := newGraphTestDisruptor(t, 1)
 	graph := topology.Must[longEvent]("pipeline").
-		MustNode("A", graphHandlerFunc(func(request event.Request[longEvent]) error {
+		MustNode("A", event.HandlerFunc[longEvent](func(request event.Request[longEvent]) error {
 			return nil
 		})).
-		MustNode("B", graphHandlerFunc(func(request event.Request[longEvent]) error {
+		MustNode("B", event.HandlerFunc[longEvent](func(request event.Request[longEvent]) error {
 			return nil
 		})).
 		MustEdge(topology.StartNode, "A").
@@ -148,6 +148,7 @@ func TestDisruptorHandleGraphOnlyLeavesGateProducers(t *testing.T) {
 	if _, err := d.RingBuffer().TryNext(); err != nil {
 		t.Fatalf("first try next: %v", err)
 	}
+	d.RingBuffer().Publish(0)
 	if _, err := d.RingBuffer().TryNext(); !errors.Is(err, ringbuffer.ErrInsufficientCapacity) {
 		t.Fatalf("second try next error = %v, want ErrInsufficientCapacity", err)
 	}
@@ -166,10 +167,10 @@ func TestDisruptorHandleGraphHaltStopsGraphWithoutAdvancingFailedSequence(t *tes
 	handlerErr := errors.New("graph handler failed")
 	bHandled := make(chan struct{}, 1)
 	graph := topology.Must[longEvent]("halt").
-		MustNode("A", graphHandlerFunc(func(request event.Request[longEvent]) error {
+		MustNode("A", event.HandlerFunc[longEvent](func(request event.Request[longEvent]) error {
 			return handlerErr
 		})).
-		MustNode("B", graphHandlerFunc(func(request event.Request[longEvent]) error {
+		MustNode("B", event.HandlerFunc[longEvent](func(request event.Request[longEvent]) error {
 			bHandled <- struct{}{}
 			return nil
 		})).
@@ -207,7 +208,7 @@ func TestDisruptorHandleGraphUsesGraphExceptionHandler(t *testing.T) {
 	d := newGraphTestDisruptor(t, 8)
 	handlerErr := errors.New("ignored graph handler failure")
 	graph := topology.Must[longEvent]("ignore").
-		MustNode("A", graphHandlerFunc(func(request event.Request[longEvent]) error {
+		MustNode("A", event.HandlerFunc[longEvent](func(request event.Request[longEvent]) error {
 			return handlerErr
 		})).
 		MustEdge(topology.StartNode, "A").
@@ -245,7 +246,7 @@ func TestDisruptorHandleGraphNodeExceptionHandlerOverridesGraphHandler(t *testin
 	graph := topology.Must[longEvent]("node-override").
 		MustNode(
 			"A",
-			graphHandlerFunc(func(request event.Request[longEvent]) error {
+			event.HandlerFunc[longEvent](func(request event.Request[longEvent]) error {
 				return handlerErr
 			}),
 			topology.WithNodeExceptionHandler(
@@ -283,7 +284,7 @@ func TestDisruptorHandleGraphNodeExceptionHandlerOverridesGraphHandler(t *testin
 
 func TestDisruptorHandleGraphRejectsFanOutModeConflict(t *testing.T) {
 	d := newGraphTestDisruptor(t, 8)
-	if _, err := d.HandleEventsWith(graphHandlerFunc(func(
+	if _, err := d.HandleEventsWith(event.HandlerFunc[longEvent](func(
 		request event.Request[longEvent],
 	) error {
 		return nil
@@ -303,7 +304,7 @@ func TestDisruptorHandleEventsWithRejectsGraphModeConflict(t *testing.T) {
 		t.Fatalf("handle graph: %v", err)
 	}
 
-	_, err := d.HandleEventsWith(graphHandlerFunc(func(
+	_, err := d.HandleEventsWith(event.HandlerFunc[longEvent](func(
 		request event.Request[longEvent],
 	) error {
 		return nil
@@ -346,10 +347,10 @@ func TestDisruptorHandleGraphRejectsHandledGraph(t *testing.T) {
 func TestGraphProcessorsLookupAndSnapshot(t *testing.T) {
 	d := newGraphTestDisruptor(t, 8)
 	graph := topology.Must[longEvent]("lookup").
-		MustNode("B", graphHandlerFunc(func(request event.Request[longEvent]) error {
+		MustNode("B", event.HandlerFunc[longEvent](func(request event.Request[longEvent]) error {
 			return nil
 		})).
-		MustNode("A", graphHandlerFunc(func(request event.Request[longEvent]) error {
+		MustNode("A", event.HandlerFunc[longEvent](func(request event.Request[longEvent]) error {
 			return nil
 		})).
 		MustEdge(topology.StartNode, "A").
@@ -399,7 +400,9 @@ func newGraphTestDisruptor(t *testing.T, size int) *disruptor.Disruptor[longEven
 	t.Helper()
 
 	d, err := disruptor.New(
-		event.FactoryFunc[longEvent](func() longEvent { return longEvent{} }),
+		event.FactoryFunc[longEvent](func() longEvent {
+			return longEvent{}
+		}),
 		size,
 	)
 	if err != nil {
@@ -443,7 +446,7 @@ func waitForSequenceValue(t *testing.T, sequence *sequence.Sequence, want int64)
 
 func singleNodeGraph() *topology.Graph[longEvent] {
 	return topology.Must[longEvent]("single").
-		MustNode("only", graphHandlerFunc(func(
+		MustNode("only", event.HandlerFunc[longEvent](func(
 			request event.Request[longEvent],
 		) error {
 			return nil
@@ -460,10 +463,4 @@ func graphSnapshotHasNode(snapshot topology.Snapshot, name string) bool {
 	}
 
 	return false
-}
-
-type graphHandlerFunc func(event.Request[longEvent]) error
-
-func (fn graphHandlerFunc) OnEvent(request event.Request[longEvent]) error {
-	return fn(request)
 }

@@ -36,7 +36,6 @@ type Barrier interface {
 
 type processingBarrier struct {
 	cursor            *sequence.Sequence
-	dependencies      []*sequence.Sequence
 	dependentSequence sequence.Reader
 	waitStrategy      wait.Strategy
 	metrics           metrics.Sink
@@ -49,12 +48,9 @@ func newProcessingBarrier(
 	metrics metrics.Sink,
 	dependencies ...*sequence.Sequence,
 ) *processingBarrier {
-	copiedDependencies := append([]*sequence.Sequence(nil), dependencies...)
-
 	return &processingBarrier{
 		cursor:            cursor,
-		dependencies:      copiedDependencies,
-		dependentSequence: sequence.NewMinimumReader(copiedDependencies...),
+		dependentSequence: sequence.NewMinimumReader(dependencies...),
 		waitStrategy:      waitStrategy,
 		metrics:           metrics,
 	}
@@ -69,7 +65,7 @@ func (b *processingBarrier) WaitFor(ctx context.Context, sequenceValue int64) (i
 			return sequence.InitialValue, err
 		}
 
-		available := b.availableSequence()
+		available := b.Cursor()
 		if available >= sequenceValue {
 			return available, nil
 		}
@@ -93,7 +89,11 @@ func (b *processingBarrier) WaitFor(ctx context.Context, sequenceValue int64) (i
 }
 
 func (b *processingBarrier) Cursor() int64 {
-	return b.availableSequence()
+	published := b.cursor.Value()
+	if b.dependentSequence == nil {
+		return published
+	}
+	return min(published, b.dependentSequence.Value())
 }
 
 func (b *processingBarrier) Alert() {
@@ -115,22 +115,6 @@ func (b *processingBarrier) CheckAlert() error {
 
 func (b *processingBarrier) Alerted() bool {
 	return b.alerted.Load()
-}
-
-func (b *processingBarrier) availableSequence() int64 {
-	available := b.cursor.Value()
-	for _, dependency := range b.dependencies {
-		if dependency == nil {
-			continue
-		}
-
-		value := dependency.Value()
-		if value < available {
-			available = value
-		}
-	}
-
-	return available
 }
 
 func (b *processingBarrier) waitMetric(

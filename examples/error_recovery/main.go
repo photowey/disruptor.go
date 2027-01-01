@@ -72,7 +72,10 @@ func main() {
 
 	var attempts atomic.Int64
 	done := make(chan int64, 1)
-	handler := retryingHandler{attempts: &attempts, done: done}
+	handler := retryingHandler{
+		attempts: &attempts,
+		done:     done,
+	}
 
 	retryHandler, err := event.NewRetryExceptionHandler[recoveryEvent](
 		2,
@@ -92,7 +95,9 @@ func main() {
 		panic(err)
 	}
 
-	err = d.RingBuffer().PublishEvent(ctx, recoveryTranslator{value: 9})
+	err = d.RingBuffer().PublishEvent(ctx, recoveryTranslator{
+		value: 9,
+	})
 	if err != nil {
 		panic(err)
 	}

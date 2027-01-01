@@ -135,6 +135,31 @@ func TestRuntimeGraphRejectsInvalidNodesAndEdges(t *testing.T) {
 	}
 }
 
+func TestRuntimeGraphPlanIsolatesNodeRetries(t *testing.T) {
+	retry, err := event.NewRetryExceptionHandler[runtimeGraphTestEvent](1, event.ExceptionActionHalt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := MustRuntimeGraph[runtimeGraphTestEvent]("retry")
+	for _, name := range []string{"A", "B"} {
+		g.MustNode(name, runtimeGraphNoopHandler{}, WithNodeExceptionHandler[runtimeGraphTestEvent](retry)).
+			MustEdge(graph.StartNode, name).MustEdge(name, graph.EndNode)
+	}
+	plan, err := g.BuildPlan()
+	if err != nil {
+		t.Fatal(err)
+	}
+	failure := event.Exception[runtimeGraphTestEvent]{
+		Sequence: 3,
+		Err:      errors.New("first attempt"),
+	}
+	for _, node := range plan.NodesByIndex {
+		if action := node.ExceptionHandler.HandleEventException(failure); action != event.ExceptionActionRetry {
+			t.Fatalf("node %s lost its retry budget: %v", node.Name, action)
+		}
+	}
+}
+
 func TestRuntimeGraphBuildPlanEvaluatesConditionsAndFreezes(t *testing.T) {
 	runtimeGraph := MustRuntimeGraph[runtimeGraphTestEvent]("plan").
 		MustNode("route", runtimeGraphNoopHandler{}).
@@ -180,7 +205,9 @@ func TestRuntimeGraphBuildPlanEvaluatesConditionsAndFreezes(t *testing.T) {
 	}
 
 	runtimeContext := runtimevars.NewContext[runtimeGraphTestEvent](
-		runtimevars.Request[runtimeGraphTestEvent]{Context: context.Background()},
+		runtimevars.Request[runtimeGraphTestEvent]{
+			Context: context.Background(),
+		},
 		plan.Name,
 		nil,
 		nil,
@@ -257,7 +284,9 @@ func TestRuntimeGraphConditionAndCompilerErrors(t *testing.T) {
 	compileErr := errors.New("compile failed")
 	runtimeGraph := MustRuntimeGraph[runtimeGraphTestEvent](
 		"compile-error",
-		WithExpressionCompiler(errorExpressionCompiler{err: compileErr}),
+		WithExpressionCompiler(errorExpressionCompiler{
+			err: compileErr,
+		}),
 	).MustNode("A", runtimeGraphNoopHandler{}).
 		MustNode("B", runtimeGraphNoopHandler{})
 

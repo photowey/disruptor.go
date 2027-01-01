@@ -60,7 +60,9 @@ func (p *runtimeExpressionParser) parsePrefix() (runtimeExpressionNode, error) {
 	case runtimeTokenLiteral:
 		return parseRuntimeLiteral(token.lit)
 	case runtimeTokenPath:
-		return runtimePathNode{path: token.lit}, nil
+		return runtimePathNode{
+			path: token.lit,
+		}, nil
 	case runtimeTokenOperator:
 		if token.lit != "!" {
 			return nil, fmt.Errorf(
@@ -74,7 +76,10 @@ func (p *runtimeExpressionParser) parsePrefix() (runtimeExpressionNode, error) {
 			return nil, err
 		}
 
-		return runtimeUnaryNode{op: token.lit, node: node}, nil
+		return runtimeUnaryNode{
+			op:   token.lit,
+			node: node,
+		}, nil
 	case runtimeTokenLeftParen:
 		node, err := p.parseExpression(1)
 		if err != nil {
@@ -99,7 +104,9 @@ func (p *runtimeExpressionParser) parsePrefix() (runtimeExpressionNode, error) {
 
 func (p *runtimeExpressionParser) peek() runtimeExpressionToken {
 	if p.pos >= len(p.tokens) {
-		return runtimeExpressionToken{typ: runtimeTokenEOF}
+		return runtimeExpressionToken{
+			typ: runtimeTokenEOF,
+		}
 	}
 
 	return p.tokens[p.pos]
@@ -138,11 +145,25 @@ func runtimeOperatorPrecedence(operator string) int {
 func parseRuntimeLiteral(literal string) (runtimeExpressionNode, error) {
 	switch literal {
 	case "true":
-		return runtimeLiteralNode{value: Value{Kind: ValueBool, Bool: true}}, nil
+		return runtimeLiteralNode{
+			value: Value{
+				Kind: ValueBool,
+				Bool: true,
+			},
+		}, nil
 	case "false":
-		return runtimeLiteralNode{value: Value{Kind: ValueBool, Bool: false}}, nil
+		return runtimeLiteralNode{
+			value: Value{
+				Kind: ValueBool,
+				Bool: false,
+			},
+		}, nil
 	case "nil":
-		return runtimeLiteralNode{value: Value{Kind: ValueNil}}, nil
+		return runtimeLiteralNode{
+			value: Value{
+				Kind: ValueNil,
+			},
+		}, nil
 	}
 	if strings.HasPrefix(literal, `"`) {
 		value, err := strconv.Unquote(literal)
@@ -151,7 +172,10 @@ func parseRuntimeLiteral(literal string) (runtimeExpressionNode, error) {
 		}
 
 		return runtimeLiteralNode{
-			value: Value{Kind: ValueString, String: value},
+			value: Value{
+				Kind:   ValueString,
+				String: value,
+			},
 		}, nil
 	}
 	if strings.Contains(literal, ".") {
@@ -165,13 +189,19 @@ func parseRuntimeLiteral(literal string) (runtimeExpressionNode, error) {
 		}
 
 		return runtimeLiteralNode{
-			value: Value{Kind: ValueFloat, Float: value},
+			value: Value{
+				Kind:  ValueFloat,
+				Float: value,
+			},
 		}, nil
 	}
 	value, err := strconv.ParseInt(strings.ReplaceAll(literal, "_", ""), 0, 64)
 	if err == nil {
 		return runtimeLiteralNode{
-			value: Value{Kind: ValueInt, Int: value},
+			value: Value{
+				Kind: ValueInt,
+				Int:  value,
+			},
 		}, nil
 	}
 	unsigned, unsignedErr := strconv.ParseUint(strings.ReplaceAll(literal, "_", ""), 0, 64)
@@ -184,6 +214,9 @@ func parseRuntimeLiteral(literal string) (runtimeExpressionNode, error) {
 	}
 
 	return runtimeLiteralNode{
-		value: Value{Kind: ValueUint, Uint: unsigned},
+		value: Value{
+			Kind: ValueUint,
+			Uint: unsigned,
+		},
 	}, nil
 }

@@ -12,6 +12,15 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Package processor provides event processor lifecycle management and
-// processor-specific options.
+// Package processor runs event handlers against a ring buffer barrier.
+//
+// A BatchEventProcessor owns one goroutine and delivers available sequences
+// in order. Start launches it once. Stop requests cancellation and wakes the
+// barrier. Wait observes cleanup and returns any terminal delivery and
+// shutdown errors. Handlers must cooperate with cancellation to let Wait finish.
+//
+// NewBatchEventProcessor gates producers until the processor exits. Use
+// NewBatchEventProcessorWithConfig when a graph controls gate ownership or
+// must leave a failed sequence uncommitted. The default exception policy
+// halts processing. A retry keeps the current slot until the next attempt.
 package processor

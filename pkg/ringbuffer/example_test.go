@@ -51,7 +51,9 @@ func ExampleRingBuffer_PublishEvent() {
 		panic(err)
 	}
 
-	if err := rb.PublishEvent(ctx, ringTranslator{Value: 42}); err != nil {
+	if err := rb.PublishEvent(ctx, ringTranslator{
+		Value: 42,
+	}); err != nil {
 		panic(err)
 	}
 

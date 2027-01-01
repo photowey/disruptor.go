@@ -107,7 +107,9 @@ func parseRouteAmount(raw string) (routeAmountNumber, error) {
 			return routeAmountNumber{}, err
 		}
 
-		return routeAmountNumber{cents: value * 100}, nil
+		return routeAmountNumber{
+			cents: value * 100,
+		}, nil
 	}
 	if len(fraction) != 2 {
 		return routeAmountNumber{}, strconv.ErrSyntax
@@ -121,7 +123,9 @@ func parseRouteAmount(raw string) (routeAmountNumber, error) {
 		return routeAmountNumber{}, err
 	}
 
-	return routeAmountNumber{cents: wholeValue*100 + fractionValue}, nil
+	return routeAmountNumber{
+		cents: wholeValue*100 + fractionValue,
+	}, nil
 }
 
 func compareRouteAmount(left routeAmountNumber, right routeAmountNumber) int {
@@ -182,7 +186,9 @@ func (routeVariablesProvider) Variables(
 ) (runtimevars.Variables, error) {
 	var amount routeAmount
 	if request.Event != nil {
-		amount = routeAmount{cents: request.Event.Value * 100}
+		amount = routeAmount{
+			cents: request.Event.Value * 100,
+		}
 	}
 
 	return routeVariables{
@@ -241,9 +247,17 @@ func main() {
 		"runtime-route",
 		runtimegraph.WithExpressionCompiler(compiler),
 	).
-		MustNode("route", decideRouteHandler{steps: steps}).
-		MustNode("fast", routeStepHandler{name: "fast", steps: steps}).
-		MustNode("audit", routeStepHandler{name: "audit", steps: steps}).
+		MustNode("route", decideRouteHandler{
+			steps: steps,
+		}).
+		MustNode("fast", routeStepHandler{
+			name:  "fast",
+			steps: steps,
+		}).
+		MustNode("audit", routeStepHandler{
+			name:  "audit",
+			steps: steps,
+		}).
 		MustEdge(topology.StartNode, "route").
 		MustEdge(
 			"route",
@@ -266,7 +280,9 @@ func main() {
 		panic(err)
 	}
 
-	if err := d.RingBuffer().PublishEvent(ctx, routeTranslator{value: 11}); err != nil {
+	if err := d.RingBuffer().PublishEvent(ctx, routeTranslator{
+		value: 11,
+	}); err != nil {
 		panic(err)
 	}
 

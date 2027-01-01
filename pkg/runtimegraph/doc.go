@@ -12,5 +12,15 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Package runtimegraph builds conditional event routing graphs.
+// Package runtimegraph builds event routes with per-edge conditions.
+//
+// Connect START to every source and every leaf to END using the virtual
+// terminals defined by package graph. [WhenExpression] compiles a condition
+// during edge registration. [WhenCondition] accepts a typed callback.
+// Edges without a condition always match.
+//
+// [RuntimeGraph.Validate] checks the topology independently of event values.
+// A successful [RuntimeGraph.BuildPlan] freezes the builder and indexes the
+// real nodes by name. [PlanEdge.Evaluate] uses the current event's variables
+// to decide whether an expression selects that route.
 package runtimegraph

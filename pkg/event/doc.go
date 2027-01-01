@@ -12,6 +12,15 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Package event defines the public handler, request, lifecycle, and exception
-// contracts shared by the ring buffer processors and graph schedulers.
+// Package event defines the callbacks used to populate and consume a ring.
+//
+// A Factory initializes slots once. A Translator writes a claimed slot for
+// each publication. Handlers borrow the same event pointer until delivery
+// completes. A producer can then reuse the slot, so callbacks must copy any
+// data needed later and coordinate concurrent access to shared state.
+//
+// Batch processors recognize BatchStartHandler and LifecycleHandler in
+// addition to Handler. ExceptionHandler controls whether a failed delivery
+// advances, retries the same sequence, or halts. Use a RetryExceptionHandler
+// to bound retries separately for each consumer.
 package event

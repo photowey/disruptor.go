@@ -17,8 +17,9 @@ package main
 import (
 	"context"
 	"fmt"
-	"github.com/photowey/disruptor.go/pkg/event"
 	"strings"
+
+	"github.com/photowey/disruptor.go/pkg/event"
 
 	"github.com/photowey/disruptor.go/pkg/disruptor"
 )
@@ -52,7 +53,9 @@ func main() {
 	}
 
 	values := make(chan int64, 4)
-	if _, err := d.HandleEventsWith(batchHandler{values: values}); err != nil {
+	if _, err := d.HandleEventsWith(batchHandler{
+		values: values,
+	}); err != nil {
 		panic(err)
 	}
 	if err := d.Start(ctx); err != nil {

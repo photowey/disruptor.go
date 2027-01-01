@@ -17,9 +17,10 @@ package main
 import (
 	"context"
 	"fmt"
-	"github.com/photowey/disruptor.go/pkg/event"
 	"sort"
 	"strings"
+
+	"github.com/photowey/disruptor.go/pkg/event"
 
 	"github.com/photowey/disruptor.go/pkg/disruptor"
 )
@@ -66,8 +67,14 @@ func main() {
 
 	results := make(chan string, 2)
 	if _, err := d.HandleEventsWith(
-		orderHandler{name: "audit", results: results},
-		orderHandler{name: "projection", results: results},
+		orderHandler{
+			name:    "audit",
+			results: results,
+		},
+		orderHandler{
+			name:    "projection",
+			results: results,
+		},
 	); err != nil {
 		panic(err)
 	}
@@ -75,7 +82,9 @@ func main() {
 		panic(err)
 	}
 
-	err = d.RingBuffer().PublishEvent(ctx, orderTranslator{id: 1001})
+	err = d.RingBuffer().PublishEvent(ctx, orderTranslator{
+		id: 1001,
+	})
 	if err != nil {
 		panic(err)
 	}

@@ -18,29 +18,17 @@ import "github.com/photowey/disruptor.go/pkg/graph"
 
 // Copy returns a defensive copy of the runtime graph snapshot.
 func (s RuntimeGraphSnapshot) Copy() RuntimeGraphSnapshot {
-	nodes := make([]graph.NodeSnapshot, len(s.Nodes))
-	for i, node := range s.Nodes {
-		nodes[i] = graph.NodeSnapshot{
-			Name:     node.Name,
-			Label:    node.Label,
-			Metadata: copyStringMap(node.Metadata),
-		}
-	}
-
-	edges := append([]RuntimeGraphEdgeSnapshot(nil), s.Edges...)
-	sources := append([]string(nil), s.Sources...)
-	leaves := append([]string(nil), s.Leaves...)
-	entries := append([]string(nil), s.Entries...)
-	exits := append([]string(nil), s.Exits...)
-
+	nodes := graph.Snapshot{
+		Nodes: s.Nodes,
+	}.Copy().Nodes
 	return RuntimeGraphSnapshot{
 		Name:    s.Name,
 		Frozen:  s.Frozen,
 		Nodes:   nodes,
-		Edges:   edges,
-		Sources: sources,
-		Leaves:  leaves,
-		Entries: entries,
-		Exits:   exits,
+		Edges:   append([]RuntimeGraphEdgeSnapshot(nil), s.Edges...),
+		Sources: append([]string(nil), s.Sources...),
+		Leaves:  append([]string(nil), s.Leaves...),
+		Entries: append([]string(nil), s.Entries...),
+		Exits:   append([]string(nil), s.Exits...),
 	}
 }

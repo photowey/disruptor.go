@@ -20,7 +20,7 @@ import (
 	"strings"
 	"unicode"
 
-	runtimevars "github.com/photowey/disruptor.go/pkg/runtimevars"
+	"github.com/photowey/disruptor.go/pkg/runtimevars"
 )
 
 type runtimeTokenType uint8
@@ -40,7 +40,9 @@ type runtimeExpressionToken struct {
 }
 
 func scanExpression(input string) ([]runtimeExpressionToken, error) {
-	scanner := runtimeExpressionScanner{input: input}
+	scanner := runtimeExpressionScanner{
+		input: input,
+	}
 	return scanner.scan()
 }
 
@@ -54,7 +56,9 @@ func (s *runtimeExpressionScanner) scan() ([]runtimeExpressionToken, error) {
 	for {
 		s.skipSpace()
 		if s.pos >= len(s.input) {
-			tokens = append(tokens, runtimeExpressionToken{typ: runtimeTokenEOF})
+			tokens = append(tokens, runtimeExpressionToken{
+				typ: runtimeTokenEOF,
+			})
 			return tokens, nil
 		}
 
@@ -78,17 +82,19 @@ func (s *runtimeExpressionScanner) scanToken() (runtimeExpressionToken, error) {
 		return s.scanIdentifier()
 	case ch == '(':
 		s.pos++
-		return runtimeExpressionToken{typ: runtimeTokenLeftParen, lit: "("}, nil
+		return runtimeExpressionToken{
+			typ: runtimeTokenLeftParen,
+			lit: "(",
+		}, nil
 	case ch == ')':
 		s.pos++
-		return runtimeExpressionToken{typ: runtimeTokenRightParen, lit: ")"}, nil
+		return runtimeExpressionToken{
+			typ: runtimeTokenRightParen,
+			lit: ")",
+		}, nil
 	default:
 		return s.scanOperator()
 	}
-}
-
-func validateRuntimePath(path string) error {
-	return runtimevars.ValidatePath(path)
 }
 
 func (s *runtimeExpressionScanner) scanPath() (runtimeExpressionToken, error) {
@@ -101,12 +107,15 @@ func (s *runtimeExpressionScanner) scanPath() (runtimeExpressionToken, error) {
 		)
 	}
 	path := s.input[start : start+end]
-	if err := validateRuntimePath(path); err != nil {
+	if err := runtimevars.ValidatePath(path); err != nil {
 		return runtimeExpressionToken{}, fmt.Errorf("%w: %w", ErrInvalid, err)
 	}
 	s.pos = start + end + 1
 
-	return runtimeExpressionToken{typ: runtimeTokenPath, lit: path}, nil
+	return runtimeExpressionToken{
+		typ: runtimeTokenPath,
+		lit: path,
+	}, nil
 }
 
 func (s *runtimeExpressionScanner) scanString() (runtimeExpressionToken, error) {
@@ -135,7 +144,10 @@ func (s *runtimeExpressionScanner) scanString() (runtimeExpressionToken, error) 
 				)
 			}
 
-			return runtimeExpressionToken{typ: runtimeTokenLiteral, lit: strconv.Quote(value)}, nil
+			return runtimeExpressionToken{
+				typ: runtimeTokenLiteral,
+				lit: strconv.Quote(value),
+			}, nil
 		}
 	}
 
@@ -155,7 +167,10 @@ func (s *runtimeExpressionScanner) scanNumber() runtimeExpressionToken {
 		s.pos++
 	}
 
-	return runtimeExpressionToken{typ: runtimeTokenLiteral, lit: s.input[start:s.pos]}
+	return runtimeExpressionToken{
+		typ: runtimeTokenLiteral,
+		lit: s.input[start:s.pos],
+	}
 }
 
 func (s *runtimeExpressionScanner) scanIdentifier() (runtimeExpressionToken, error) {
@@ -170,7 +185,10 @@ func (s *runtimeExpressionScanner) scanIdentifier() (runtimeExpressionToken, err
 	literal := s.input[start:s.pos]
 	switch literal {
 	case "true", "false", "nil":
-		return runtimeExpressionToken{typ: runtimeTokenLiteral, lit: literal}, nil
+		return runtimeExpressionToken{
+			typ: runtimeTokenLiteral,
+			lit: literal,
+		}, nil
 	default:
 		return runtimeExpressionToken{}, fmt.Errorf(
 			"%w: unexpected identifier %q",
@@ -184,13 +202,19 @@ func (s *runtimeExpressionScanner) scanOperator() (runtimeExpressionToken, error
 	for _, operator := range []string{"&&", "||", "==", "!=", ">=", "<=", "&^", "<<", ">>"} {
 		if s.hasPrefix(operator) {
 			s.pos += len(operator)
-			return runtimeExpressionToken{typ: runtimeTokenOperator, lit: operator}, nil
+			return runtimeExpressionToken{
+				typ: runtimeTokenOperator,
+				lit: operator,
+			}, nil
 		}
 	}
 	ch := s.input[s.pos]
 	if strings.ContainsRune("!><&|^", rune(ch)) {
 		s.pos++
-		return runtimeExpressionToken{typ: runtimeTokenOperator, lit: string(ch)}, nil
+		return runtimeExpressionToken{
+			typ: runtimeTokenOperator,
+			lit: string(ch),
+		}, nil
 	}
 
 	return runtimeExpressionToken{}, fmt.Errorf(

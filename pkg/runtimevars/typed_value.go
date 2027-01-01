@@ -60,39 +60,89 @@ type TypedResolver[T any] interface {
 func typedValueFromAny(value any) TypedValue {
 	switch typed := value.(type) {
 	case nil:
-		return TypedValue{Kind: TypedValueNil}
+		return TypedValue{
+			Kind: TypedValueNil,
+		}
 	case bool:
-		return TypedValue{Kind: TypedValueBool, Bool: typed}
+		return TypedValue{
+			Kind: TypedValueBool,
+			Bool: typed,
+		}
 	case int:
-		return TypedValue{Kind: TypedValueInt, Int: int64(typed)}
+		return TypedValue{
+			Kind: TypedValueInt,
+			Int:  int64(typed),
+		}
 	case int8:
-		return TypedValue{Kind: TypedValueInt, Int: int64(typed)}
+		return TypedValue{
+			Kind: TypedValueInt,
+			Int:  int64(typed),
+		}
 	case int16:
-		return TypedValue{Kind: TypedValueInt, Int: int64(typed)}
+		return TypedValue{
+			Kind: TypedValueInt,
+			Int:  int64(typed),
+		}
 	case int32:
-		return TypedValue{Kind: TypedValueInt, Int: int64(typed)}
+		return TypedValue{
+			Kind: TypedValueInt,
+			Int:  int64(typed),
+		}
 	case int64:
-		return TypedValue{Kind: TypedValueInt, Int: typed}
+		return TypedValue{
+			Kind: TypedValueInt,
+			Int:  typed,
+		}
 	case uint:
-		return TypedValue{Kind: TypedValueUint, Uint: uint64(typed)}
+		return TypedValue{
+			Kind: TypedValueUint,
+			Uint: uint64(typed),
+		}
 	case uint8:
-		return TypedValue{Kind: TypedValueUint, Uint: uint64(typed)}
+		return TypedValue{
+			Kind: TypedValueUint,
+			Uint: uint64(typed),
+		}
 	case uint16:
-		return TypedValue{Kind: TypedValueUint, Uint: uint64(typed)}
+		return TypedValue{
+			Kind: TypedValueUint,
+			Uint: uint64(typed),
+		}
 	case uint32:
-		return TypedValue{Kind: TypedValueUint, Uint: uint64(typed)}
+		return TypedValue{
+			Kind: TypedValueUint,
+			Uint: uint64(typed),
+		}
 	case uint64:
-		return TypedValue{Kind: TypedValueUint, Uint: typed}
+		return TypedValue{
+			Kind: TypedValueUint,
+			Uint: typed,
+		}
 	case uintptr:
-		return TypedValue{Kind: TypedValueUint, Uint: uint64(typed)}
+		return TypedValue{
+			Kind: TypedValueUint,
+			Uint: uint64(typed),
+		}
 	case float32:
-		return TypedValue{Kind: TypedValueFloat, Float: float64(typed)}
+		return TypedValue{
+			Kind:  TypedValueFloat,
+			Float: float64(typed),
+		}
 	case float64:
-		return TypedValue{Kind: TypedValueFloat, Float: typed}
+		return TypedValue{
+			Kind:  TypedValueFloat,
+			Float: typed,
+		}
 	case string:
-		return TypedValue{Kind: TypedValueString, String: typed}
+		return TypedValue{
+			Kind:   TypedValueString,
+			String: typed,
+		}
 	default:
-		return TypedValue{Kind: TypedValueObject, Value: value}
+		return TypedValue{
+			Kind:  TypedValueObject,
+			Value: value,
+		}
 	}
 }
 

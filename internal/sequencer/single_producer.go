@@ -206,19 +206,7 @@ func (s *singleProducerSequencer) minimumGatingSequence() int64 {
 	s.gatingMu.RLock()
 	defer s.gatingMu.RUnlock()
 
-	if len(s.gatingSequences) == 0 {
-		return s.nextSequence
-	}
-
-	minimum := s.gatingSequences[0].Value()
-	for _, sequence := range s.gatingSequences[1:] {
-		value := sequence.Value()
-		if value < minimum {
-			minimum = value
-		}
-	}
-
-	return minimum
+	return minimumGate(s.gatingSequences, s.nextSequence)
 }
 
 func (s *singleProducerSequencer) capacityWaitRequest(
@@ -236,5 +224,7 @@ func (s *singleProducerSequencer) capacityWaitRequest(
 }
 
 func (s *singleProducerSequencer) gatingSequenceReader() SequenceReader {
-	return singleProducerGatingReader{sequencer: s}
+	return singleProducerGatingReader{
+		sequencer: s,
+	}
 }

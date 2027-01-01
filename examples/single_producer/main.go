@@ -64,14 +64,18 @@ func main() {
 	}
 
 	done := make(chan int64, 1)
-	if _, err := d.HandleEventsWith(singleHandler{done: done}); err != nil {
+	if _, err := d.HandleEventsWith(singleHandler{
+		done: done,
+	}); err != nil {
 		panic(err)
 	}
 	if err := d.Start(ctx); err != nil {
 		panic(err)
 	}
 
-	err = d.RingBuffer().PublishEvent(ctx, singleTranslator{value: 7})
+	err = d.RingBuffer().PublishEvent(ctx, singleTranslator{
+		value: 7,
+	})
 	if err != nil {
 		panic(err)
 	}

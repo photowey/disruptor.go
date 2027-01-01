@@ -92,7 +92,9 @@ func main() {
 	}
 
 	done := make(chan struct{}, 1)
-	_, err = d.HandleEventsWith(signalHandler{done: done})
+	_, err = d.HandleEventsWith(signalHandler{
+		done: done,
+	})
 	if err != nil {
 		panic(err)
 	}
@@ -100,7 +102,9 @@ func main() {
 		panic(err)
 	}
 
-	err = d.RingBuffer().PublishEvent(ctx, metricTranslator{value: 7})
+	err = d.RingBuffer().PublishEvent(ctx, metricTranslator{
+		value: 7,
+	})
 	if err != nil {
 		panic(err)
 	}

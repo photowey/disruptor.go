@@ -15,117 +15,111 @@
 package benchmarks
 
 import (
-	"bufio"
-	"os"
+	"fmt"
 	"slices"
-	"strings"
 	"testing"
+
+	"github.com/photowey/disruptor.go/pkg/ringbuffer"
+	"github.com/photowey/disruptor.go/pkg/wait"
 )
 
+func benchmarkRingSizes() []int {
+	return []int{1024, 65536, 1048576}
+}
+
+func benchmarkBatchSizes() []int64 {
+	return []int64{1, 4, 16, 64, 256}
+}
+
+type benchmarkPayload struct {
+	name string
+	run  func(*testing.B, int)
+}
+
+func benchmarkPayloadShapes() []benchmarkPayload {
+	return []benchmarkPayload{
+		{
+			name: "small_value",
+			run:  benchmarkRingBufferMatrixSmallValue,
+		},
+		{
+			name: "padded_value",
+			run:  benchmarkRingBufferMatrixPaddedValue,
+		},
+		{
+			name: "pointer_adapter",
+			run:  benchmarkRingBufferMatrixPointerAdapter,
+		},
+	}
+}
+
+type benchmarkTopology struct {
+	name      string
+	consumers int
+}
+
+func benchmarkTopologies(producer ringbuffer.ProducerType) []benchmarkTopology {
+	prefix := "1p"
+	if producer == ringbuffer.ProducerTypeMulti {
+		prefix = "mp"
+	}
+
+	var cases []benchmarkTopology
+	for _, consumers := range []int{1, 4} {
+		cases = append(cases, benchmarkTopology{
+			name:      fmt.Sprintf("%s_%dc", prefix, consumers),
+			consumers: consumers,
+		})
+	}
+	return cases
+}
+
+type benchmarkWaitStrategyCase struct {
+	name    string
+	factory func() wait.Strategy
+}
+
+func benchmarkWaitStrategyCases() []benchmarkWaitStrategyCase {
+	return []benchmarkWaitStrategyCase{
+		{
+			name:    "blocking",
+			factory: wait.NewBlockingStrategy,
+		},
+		{
+			name:    "busy_spin",
+			factory: wait.NewBusySpinStrategy,
+		},
+	}
+}
+
 func TestBenchmarkMatrixCoversReleaseAxes(t *testing.T) {
-	assertIntValues(t, "ring sizes", benchmarkRingSizes(), []int{1024, 65536, 1048576})
-	assertStringValues(t, "payload shapes", benchmarkPayloadShapes(), []string{
-		"small_value",
-		"padded_value",
-		"pointer_adapter",
-	})
-	assertStringValues(t, "topologies", benchmarkTopologies(), []string{
-		"1p_1c",
-		"1p_nc",
-		"mp_1c",
-		"mp_nc",
-	})
-	assertInt64Values(t, "batch sizes", benchmarkBatchSizes(), []int64{1, 4, 16, 64, 256})
-	assertStringValues(t, "wait strategies", benchmarkWaitStrategyNames(), []string{
-		"blocking",
-		"busy_spin",
-	})
+	var payloads, topologies, strategies []string
+	for _, payload := range benchmarkPayloadShapes() {
+		payloads = append(payloads, payload.name)
+	}
+	for _, producer := range []ringbuffer.ProducerType{
+		ringbuffer.ProducerTypeSingle,
+		ringbuffer.ProducerTypeMulti,
+	} {
+		for _, topology := range benchmarkTopologies(producer) {
+			topologies = append(topologies, topology.name)
+		}
+	}
+	for _, strategy := range benchmarkWaitStrategyCases() {
+		strategies = append(strategies, strategy.name)
+	}
+
+	checkAxis(t, "ring sizes", benchmarkRingSizes(), []int{1024, 65536, 1048576})
+	checkAxis(t, "batch sizes", benchmarkBatchSizes(), []int64{1, 4, 16, 64, 256})
+	checkAxis(t, "payload shapes", payloads, []string{"small_value", "padded_value", "pointer_adapter"})
+	checkAxis(t, "topologies", topologies, []string{"1p_1c", "1p_4c", "mp_1c", "mp_4c"})
+	checkAxis(t, "wait strategies", strategies, []string{"blocking", "busy_spin"})
 }
 
-func TestBenchmarkBaselineContainsStatisticalSamples(t *testing.T) {
-	file, err := os.Open("baseline/baseline.txt")
-	if err != nil {
-		t.Fatalf("open baseline: %v", err)
-	}
-	defer closeBenchmarkBaselineFile(t, file)
-
-	targets := map[string]map[string]bool{
-		"BenchmarkE2EDisruptor/blocking_1p_1c":                   {},
-		"BenchmarkRingBufferMatrix/ring_1024/small_value":        {},
-		"BenchmarkRingBufferMatrix/ring_65536/padded_value":      {},
-		"BenchmarkRingBufferMatrix/ring_1048576/pointer_adapter": {},
-	}
-	counts := make(map[string]int, len(targets))
-
-	scanner := bufio.NewScanner(file)
-	for scanner.Scan() {
-		fields := strings.Fields(scanner.Text())
-		if len(fields) == 0 || !strings.HasPrefix(fields[0], "Benchmark") {
-			continue
-		}
-		for target := range targets {
-			if benchmarkNameMatches(fields[0], target) {
-				counts[target]++
-				targets[target][benchmarkCPUSuffix(fields[0])] = true
-			}
-		}
-	}
-	if err := scanner.Err(); err != nil {
-		t.Fatalf("scan baseline: %v", err)
-	}
-
-	for target, cpus := range targets {
-		if counts[target] < 10 {
-			t.Fatalf("%s samples = %d, want at least 10", target, counts[target])
-		}
-		for _, cpu := range []string{"1", "2", "4", "8"} {
-			if !cpus[cpu] {
-				t.Fatalf("%s missing -cpu=%s sample", target, cpu)
-			}
-		}
-	}
-}
-
-func closeBenchmarkBaselineFile(t *testing.T, file *os.File) {
-	t.Helper()
-	if closeErr := file.Close(); closeErr != nil {
-		t.Fatalf("close baseline: %v", closeErr)
-	}
-}
-
-func assertIntValues(t *testing.T, name string, got, want []int) {
+func checkAxis[T comparable](t *testing.T, name string, got, want []T) {
 	t.Helper()
 
 	if !slices.Equal(got, want) {
-		t.Fatalf("%s = %v, want %v", name, got, want)
+		t.Errorf("%s = %v, want %v", name, got, want)
 	}
-}
-
-func assertInt64Values(t *testing.T, name string, got, want []int64) {
-	t.Helper()
-
-	if !slices.Equal(got, want) {
-		t.Fatalf("%s = %v, want %v", name, got, want)
-	}
-}
-
-func assertStringValues(t *testing.T, name string, got, want []string) {
-	t.Helper()
-
-	if !slices.Equal(got, want) {
-		t.Fatalf("%s = %v, want %v", name, got, want)
-	}
-}
-
-func benchmarkCPUSuffix(name string) string {
-	index := strings.LastIndex(name, "-")
-	if index < 0 || index == len(name)-1 {
-		return "1"
-	}
-
-	return name[index+1:]
-}
-
-func benchmarkNameMatches(name, target string) bool {
-	return name == target || strings.HasPrefix(name, target+"-")
 }

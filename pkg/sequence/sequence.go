@@ -34,8 +34,12 @@ type minimumReader struct {
 	sequences []*Sequence
 }
 
-// NewMinimumReader returns a reader that observes the minimum non-nil sequence.
+// NewMinimumReader snapshots membership and reads current sequence values.
+// It ignores nil entries and returns nil when no dependencies remain.
 func NewMinimumReader(sequences ...*Sequence) Reader {
+	if len(sequences) == 1 && sequences[0] != nil {
+		return sequences[0]
+	}
 	nonNil := make([]*Sequence, 0, len(sequences))
 	for _, sequence := range sequences {
 		if sequence == nil {
@@ -50,7 +54,9 @@ func NewMinimumReader(sequences ...*Sequence) Reader {
 	case 1:
 		return nonNil[0]
 	default:
-		return minimumReader{sequences: nonNil}
+		return minimumReader{
+			sequences: nonNil,
+		}
 	}
 }
 
@@ -61,10 +67,7 @@ func (r minimumReader) Value() int64 {
 
 	minimum := r.sequences[0].Value()
 	for _, sequence := range r.sequences[1:] {
-		value := sequence.Value()
-		if value < minimum {
-			minimum = value
-		}
+		minimum = min(minimum, sequence.Value())
 	}
 
 	return minimum

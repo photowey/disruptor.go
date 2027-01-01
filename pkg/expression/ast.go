@@ -75,7 +75,10 @@ func (n runtimeUnaryNode) evaluate(
 			return Value{}, err
 		}
 
-		return Value{Kind: ValueBool, Bool: !boolean}, nil
+		return Value{
+			Kind: ValueBool,
+			Bool: !boolean,
+		}, nil
 	default:
 		return Value{}, fmt.Errorf(
 			"%w: unsupported unary operator %q",
@@ -100,13 +103,16 @@ func (n runtimeBinaryNode) evaluate(
 	}
 
 	switch n.op {
-	case "&&":
+	case "&&", "||":
 		leftBool, err := requireExpressionBool(left)
 		if err != nil {
 			return Value{}, err
 		}
-		if !leftBool {
-			return Value{Kind: ValueBool, Bool: false}, nil
+		if (n.op == "&&" && !leftBool) || (n.op == "||" && leftBool) {
+			return Value{
+				Kind: ValueBool,
+				Bool: leftBool,
+			}, nil
 		}
 		right, err := n.right.evaluate(context)
 		if err != nil {
@@ -117,25 +123,10 @@ func (n runtimeBinaryNode) evaluate(
 			return Value{}, err
 		}
 
-		return Value{Kind: ValueBool, Bool: rightBool}, nil
-	case "||":
-		leftBool, err := requireExpressionBool(left)
-		if err != nil {
-			return Value{}, err
-		}
-		if leftBool {
-			return Value{Kind: ValueBool, Bool: true}, nil
-		}
-		right, err := n.right.evaluate(context)
-		if err != nil {
-			return Value{}, err
-		}
-		rightBool, err := requireExpressionBool(right)
-		if err != nil {
-			return Value{}, err
-		}
-
-		return Value{Kind: ValueBool, Bool: rightBool}, nil
+		return Value{
+			Kind: ValueBool,
+			Bool: rightBool,
+		}, nil
 	default:
 		right, err := n.right.evaluate(context)
 		if err != nil {
@@ -164,60 +155,6 @@ func evaluateRuntimeBinaryOperator(
 			op,
 		)
 	}
-}
-
-func evaluateRuntimeComparison(
-	context runtimeExpressionEvalContext,
-	op string,
-	left Value,
-	right Value,
-) (Value, error) {
-	if left.Kind == ValueNil || right.Kind == ValueNil {
-		result := left.Kind == right.Kind
-		if op == "!=" {
-			result = !result
-		} else if op != "==" {
-			return Value{}, fmt.Errorf(
-				"%w: nil only supports == and !=",
-				ErrInvalid,
-			)
-		}
-
-		return Value{Kind: ValueBool, Bool: result}, nil
-	}
-	if isExpressionNumeric(left) && isExpressionNumeric(right) {
-		result := compareRuntimeNumeric(op, left, right)
-		return Value{Kind: ValueBool, Bool: result}, nil
-	}
-	if left.Kind == ValueString && right.Kind == ValueString {
-		result := compareRuntimeString(op, expressionString(left), expressionString(right))
-		return Value{Kind: ValueBool, Bool: result}, nil
-	}
-	if left.Kind == ValueBool && right.Kind == ValueBool {
-		result, err := compareRuntimeBool(op, expressionBool(left), expressionBool(right))
-		if err != nil {
-			return Value{}, err
-		}
-
-		return Value{Kind: ValueBool, Bool: result}, nil
-	}
-	comparison, handled, err := context.compareNumber(left, right)
-	if err != nil {
-		return Value{}, err
-	}
-	if handled {
-		return Value{
-			Kind: ValueBool,
-			Bool: compareRuntimeResult(op, comparison),
-		}, nil
-	}
-
-	return Value{}, fmt.Errorf(
-		"%w: cannot compare %v and %v",
-		ErrInvalid,
-		left.Kind,
-		right.Kind,
-	)
 }
 
 func evaluateRuntimeBitwise(
@@ -256,8 +193,14 @@ func evaluateRuntimeBitwise(
 		result = leftUint >> rightUint
 	}
 	if leftSigned && rightSigned && result <= math.MaxInt64 {
-		return Value{Kind: ValueInt, Int: int64(result)}, nil
+		return Value{
+			Kind: ValueInt,
+			Int:  int64(result),
+		}, nil
 	}
 
-	return Value{Kind: ValueUint, Uint: result}, nil
+	return Value{
+		Kind: ValueUint,
+		Uint: result,
+	}, nil
 }

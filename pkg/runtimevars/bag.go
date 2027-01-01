@@ -107,9 +107,7 @@ func (b *Bag) Clear() {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 
-	for path := range b.values {
-		delete(b.values, path)
-	}
+	clear(b.values)
 }
 
 // Variables returns the bag as a read-only variable source.

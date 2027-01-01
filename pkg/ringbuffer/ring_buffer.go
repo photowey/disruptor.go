@@ -94,7 +94,8 @@ func (r *RingBuffer[T]) TryNextN(n int64) (int64, error) {
 	return r.sequencer.TryNextN(n)
 }
 
-// Get returns the mutable event slot for sequence.
+// Get returns a borrowed slot. Producers own it from claim to publication.
+// Consumers must finish reading it before advancing their gating sequence.
 func (r *RingBuffer[T]) Get(sequenceValue int64) *T {
 	return &r.entries[sequenceValue&r.mask]
 }
@@ -119,7 +120,9 @@ func (r *RingBuffer[T]) publishRange(lo int64, hi int64, started time.Time, err 
 	r.publishMetric(lo, hi, started, err)
 }
 
-// PublishEvent claims, translates, and publishes one event.
+// PublishEvent claims, translates, and publishes one event. It publishes even
+// when Translate panics, then propagates the panic. Validate input before
+// claiming and overwrite all fields that consumers will read.
 func (r *RingBuffer[T]) PublishEvent(
 	ctx context.Context,
 	translator event.Translator[T],

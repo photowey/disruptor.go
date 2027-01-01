@@ -12,5 +12,14 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Package graph builds and validates static event handler dependency graphs.
+// Package graph builds static dependency graphs for event handlers.
+//
+// Register each handler with [Graph.Node] before adding its edges. Connect
+// [StartNode] to every source and every leaf to [EndNode]. [Graph.Join]
+// connects each named source to every target in a group.
+//
+// [Graph.Validate] checks the topology while leaving the builder mutable.
+// A successful [Graph.BuildPlan] freezes it and returns the processing order
+// and upstream dependencies. [Graph.Snapshot] includes the virtual terminals
+// and returns copies of node metadata for inspection or export.
 package graph

@@ -46,3 +46,12 @@ go.work.sum
 
 # Gitnexus files
 .gitnexus
+
+.codex/
+.claude/
+
+# Local workspace and documentation build outputs
+/go.work
+/docs/design/.venv/
+/docs/design/site/
+__pycache__/

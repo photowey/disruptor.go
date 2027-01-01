@@ -1,16 +1,19 @@
-# Benchmark Baseline
+# Historical benchmark baseline
 
-`baseline.txt` is the checked-in benchmark baseline for release comparison.
+[baseline.txt](baseline.txt) records ten samples per CPU setting (1, 2, 4 and 8)
+on Darwin/amd64, Intel Core i7-7700HQ. It covers the earlier end-to-end, ring,
+channel, latency and lower-level suites. Graph and expression-adapter cases
+were added later.
 
-Refresh it only after a deliberate release-gate run:
+Use the [measurement guide](../README.md) for comparable paired runs. Older
+delivery measurements could stop timing before the last receive. The spin
+sender could drop values, and the one-producer runs used the default
+multi-producer sequencer. Clock sampling has also changed.
 
-```bash
-go test -run '^$' -bench=. -benchmem -benchtime=100ms -count=10 -cpu=1,2,4,8 ./... | tee benchmarks/baseline/baseline.txt
-```
+To refresh the archive during a release run, capture the complete output on the
+target machine. Check the exit status and sample coverage before replacing the
+tracked file.
 
-Compare a candidate branch against the baseline:
-
-```bash
-go test -run '^$' -bench=. -benchmem -benchtime=100ms -count=10 -cpu=1,2,4,8 ./... | tee /tmp/disruptor-new.txt
-benchstat benchmarks/baseline/baseline.txt /tmp/disruptor-new.txt
+```sh
+go test -run '^$' -bench=. -benchmem -benchtime=100ms -count=10 -cpu=1,2,4,8 ./... > /tmp/disruptor-baseline.txt
 ```

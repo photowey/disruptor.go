@@ -20,7 +20,9 @@ import (
 	"github.com/photowey/disruptor.go/pkg/runtimevars"
 )
 
-// Handler consumes events produced by the ring buffer.
+// Handler consumes a borrowed event slot. Return after all work that reads
+// the slot has finished, or copy the data before retaining it. Parallel
+// handlers sharing an event must synchronize writes.
 type Handler[T any] interface {
 	OnEvent(request Request[T]) error
 }
@@ -33,7 +35,9 @@ func (fn HandlerFunc[T]) OnEvent(request Request[T]) error {
 	return fn(request)
 }
 
-// Request provides the current event, sequence, and batch context.
+// Request identifies the current delivery. EndOfBatch marks the last event
+// available when the processor read its barrier. A runtime graph shares
+// Runtime across the selected nodes for this event and resets it before reuse.
 type Request[T any] struct {
 	Context    context.Context
 	Event      *T
@@ -56,7 +60,9 @@ type BatchStartRequest struct {
 	Node       Node
 }
 
-// LifecycleHandler observes processor start and shutdown transitions.
+// LifecycleHandler observes the lifetime of a batch processor. After startup
+// succeeds or its failure is accepted, the processor calls OnShutdown even
+// when delivery fails. The shutdown context may already be canceled.
 type LifecycleHandler interface {
 	OnStart(ctx context.Context) error
 	OnShutdown(ctx context.Context) error

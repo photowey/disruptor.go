@@ -15,14 +15,11 @@
 package benchmarks
 
 import (
-	"context"
-	"errors"
-	"sync/atomic"
 	"testing"
 
 	"github.com/photowey/disruptor.go/pkg/disruptor"
-	"github.com/photowey/disruptor.go/pkg/event"
 	topology "github.com/photowey/disruptor.go/pkg/graph"
+	"github.com/photowey/disruptor.go/pkg/ringbuffer"
 	"github.com/photowey/disruptor.go/pkg/runtimegraph"
 )
 
@@ -39,86 +36,39 @@ func BenchmarkRuntimeGraphRoutingParallel(b *testing.B) {
 }
 
 func benchmarkRuntimeGraphRouting(b *testing.B, shape string, workers int) {
-	b.Helper()
-
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
-	d, err := disruptor.New(
-		event.FactoryFunc[benchEvent](func() benchEvent { return benchEvent{} }),
-		65536,
+	d := newBenchmarkDisruptor[benchEvent](b, ringbuffer.ProducerTypeSingle)
+	processors, err := d.HandleRuntimeGraph(
+		newBenchmarkRuntimeGraph(b, shape),
+		disruptor.WithRuntimeGraphWorkers[benchEvent](workers),
 	)
 	if err != nil {
-		b.Fatalf("new disruptor: %v", err)
-	}
-
-	var processed atomic.Int64
-	graph, handlerCount := newBenchmarkRuntimeGraph(shape, &processed)
-	if _, err := d.HandleRuntimeGraph(
-		graph,
-		disruptor.WithRuntimeGraphWorkers[benchEvent](workers),
-	); err != nil {
 		b.Fatalf("handle runtime graph: %v", err)
 	}
-	if err := d.Start(ctx); err != nil {
-		b.Fatalf("start disruptor: %v", err)
-	}
-
-	publishContext := context.Background()
-	var published int64
-	b.ReportAllocs()
-	b.ResetTimer()
-	for b.Loop() {
-		sequence, err := d.RingBuffer().Next(publishContext)
-		if err != nil {
-			b.Fatalf("next: %v", err)
-		}
-		d.RingBuffer().Get(sequence).Value = published
-		d.RingBuffer().Publish(sequence)
-		published++
-	}
-	elapsed := b.Elapsed().Seconds()
-	b.StopTimer()
-
-	target := published * int64(handlerCount)
-	waitForBenchmarkEvents(b, &processed, target)
-
-	d.Stop()
-	if err := d.Wait(); err != nil && !errors.Is(err, context.Canceled) {
-		b.Fatalf("wait disruptor: %v", err)
-	}
-
-	if elapsed > 0 {
-		b.ReportMetric(float64(published)/elapsed, "events/s")
-	}
+	benchmarkThroughput(b, d, processors.Sequence(), false)
 }
 
-func newBenchmarkRuntimeGraph(
-	shape string,
-	processed *atomic.Int64,
-) (*runtimegraph.RuntimeGraph[benchEvent], int) {
-	handler := graphBenchHandler{processed: processed}
+func newBenchmarkRuntimeGraph(b *testing.B, shape string) *runtimegraph.RuntimeGraph[benchEvent] {
 	switch shape {
 	case "single_path":
 		return runtimegraph.MustRuntimeGraph[benchEvent]("runtime-single").
-			MustNode("A", handler).
+			MustNode("A", benchmarkHandler(b, "A", b.N)).
 			MustEdge(topology.StartNode, "A").
-			MustEdge("A", topology.EndNode), 1
+			MustEdge("A", topology.EndNode)
 	case "expression_branch":
 		return runtimegraph.MustRuntimeGraph[benchEvent]("runtime-expression").
-			MustNode("route", handler).
-			MustNode("fast", handler).
-			MustNode("audit", handler).
+			MustNode("route", benchmarkHandler(b, "route", b.N)).
+			MustNode("fast", benchmarkHandler(b, "fast", b.N)).
+			MustNode("audit", benchmarkHandler(b, "audit", 0)).
 			MustEdge(topology.StartNode, "route").
 			MustEdge("route", "fast", runtimegraph.WhenExpression[benchEvent](`${value} >= 0`)).
 			MustEdge("route", "audit", runtimegraph.WhenExpression[benchEvent](`${value} < 0`)).
 			MustEdge("fast", topology.EndNode).
-			MustEdge("audit", topology.EndNode), 2
+			MustEdge("audit", topology.EndNode)
 	case "active_join":
-		graph := runtimegraph.MustRuntimeGraph[benchEvent]("runtime-join").
-			MustNode("A", handler).
-			MustNode("B", handler).
-			MustNode("C", handler).
+		return runtimegraph.MustRuntimeGraph[benchEvent]("runtime-join").
+			MustNode("A", benchmarkHandler(b, "A", b.N)).
+			MustNode("B", benchmarkHandler(b, "B", 0)).
+			MustNode("C", benchmarkHandler(b, "C", b.N)).
 			MustEdge(
 				topology.StartNode,
 				"A",
@@ -132,18 +82,16 @@ func newBenchmarkRuntimeGraph(
 			MustEdge("A", "C").
 			MustEdge("B", "C").
 			MustEdge("C", topology.EndNode)
-		return graph, 2
 	case "parallel_workers":
-		graph := runtimegraph.MustRuntimeGraph[benchEvent]("runtime-parallel").
-			MustNode("A", handler).
-			MustNode("B", handler).
-			MustNode("C", handler).
+		return runtimegraph.MustRuntimeGraph[benchEvent]("runtime-parallel").
+			MustNode("A", benchmarkHandler(b, "A", b.N)).
+			MustNode("B", benchmarkHandler(b, "B", b.N)).
+			MustNode("C", benchmarkHandler(b, "C", b.N)).
 			MustEdge(topology.StartNode, "A").
 			MustEdge(topology.StartNode, "B").
 			MustEdge("A", "C").
 			MustEdge("B", "C").
 			MustEdge("C", topology.EndNode)
-		return graph, 3
 	default:
 		panic("unknown runtime graph benchmark shape: " + shape)
 	}

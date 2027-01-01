@@ -24,10 +24,6 @@ func (r baseSequencerGatingReader) Value() int64 {
 	r.sequencer.mu.Lock()
 	defer r.sequencer.mu.Unlock()
 
-	if len(r.sequencer.gatingSequences) == 0 {
-		return availableCapacityValue
-	}
-
 	return r.sequencer.minimumGatingSequenceLocked()
 }
 
@@ -39,17 +35,18 @@ func (r singleProducerGatingReader) Value() int64 {
 	r.sequencer.gatingMu.RLock()
 	defer r.sequencer.gatingMu.RUnlock()
 
-	if len(r.sequencer.gatingSequences) == 0 {
-		return availableCapacityValue
-	}
+	return minimumGate(r.sequencer.gatingSequences, availableCapacityValue)
+}
 
-	minimum := r.sequencer.gatingSequences[0].Value()
-	for _, sequence := range r.sequencer.gatingSequences[1:] {
-		value := sequence.Value()
-		if value < minimum {
-			minimum = value
-		}
+// The caller holds the membership lock. Capacity waiters and the producer
+// use different bounds when the last consumer unregisters.
+func minimumGate(gates []*Sequence, empty int64) int64 {
+	if len(gates) == 0 {
+		return empty
 	}
-
+	minimum := gates[0].Value()
+	for _, gate := range gates[1:] {
+		minimum = min(minimum, gate.Value())
+	}
 	return minimum
 }

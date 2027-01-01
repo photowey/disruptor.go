@@ -17,6 +17,7 @@ package main
 import (
 	"context"
 	"fmt"
+
 	"github.com/photowey/disruptor.go/pkg/event"
 	topology "github.com/photowey/disruptor.go/pkg/graph"
 
@@ -70,7 +71,9 @@ func main() {
 		MustNode("A", branchHandler{}).
 		MustNode("B", branchHandler{}).
 		MustNode("C", branchHandler{}).
-		MustNode("D", finalHandler{done: done}).
+		MustNode("D", finalHandler{
+			done: done,
+		}).
 		MustEdge(topology.StartNode, "A").
 		MustEdge("A", "B").
 		MustEdge("A", "C")
@@ -84,7 +87,9 @@ func main() {
 		panic(err)
 	}
 
-	if err := d.RingBuffer().PublishEvent(ctx, diamondTranslator{id: 9}); err != nil {
+	if err := d.RingBuffer().PublishEvent(ctx, diamondTranslator{
+		id: 9,
+	}); err != nil {
 		panic(err)
 	}
 

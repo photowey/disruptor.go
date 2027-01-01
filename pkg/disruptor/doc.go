@@ -12,11 +12,16 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Package disruptor provides a Go implementation of the Disruptor pattern for
-// high-throughput in-process event exchange.
+// Package disruptor coordinates a preallocated ring buffer and its consumers.
 //
-// The package exposes a generic preallocated ring buffer, cancellable producer
-// sequencing, batch event processors, wait strategies, and backend-neutral
-// metrics hooks. Handler contracts live in pkg/event; static and runtime graph
-// builders live in pkg/graph and pkg/runtimegraph.
+// Register independent handlers with Disruptor.HandleEventsWith, or register
+// static and runtime graphs with Disruptor.HandleGraph and
+// Disruptor.HandleRuntimeGraph. A static graph uses one processor per node.
+// A runtime graph evaluates routes per event and can dispatch independent
+// nodes concurrently. All consumers borrow event slots from the ring.
+//
+// Start closes registration and launches the processors. Publish through
+// Disruptor.RingBuffer. Stop requests cancellation, and Wait waits for
+// processors to release their gates and reports terminal errors. Callers own
+// external executors and must keep them available until Wait returns.
 package disruptor

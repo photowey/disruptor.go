@@ -12,6 +12,11 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Package wait defines producer and consumer wait strategies used by ring
-// buffers and barriers.
+// Package wait defines how consumers wait for publication or dependencies,
+// and how producers wait for free slots. The ring shares one Strategy across
+// goroutines. Implementations must tolerate concurrent waits and signals.
+//
+// BlockingStrategy sleeps until progress, an alert or cancellation. The
+// polling BusySpinStrategy yields once per call. A wake-up grants no ownership
+// of a slot. The caller rechecks the relevant bound before proceeding.
 package wait

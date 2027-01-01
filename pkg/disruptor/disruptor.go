@@ -15,25 +15,23 @@
 package disruptor
 
 import (
-	"context"
-	"errors"
 	"fmt"
 	"sync"
-	"sync/atomic"
 
 	"github.com/photowey/disruptor.go/pkg/event"
 	"github.com/photowey/disruptor.go/pkg/processor"
 	"github.com/photowey/disruptor.go/pkg/ringbuffer"
 )
 
-// Disruptor coordinates a ring buffer and a set of event processors.
+// Disruptor owns a ring buffer and its registered processors. Use New to
+// construct it. Register either independent handlers or graphs before Start.
 type Disruptor[T any] struct {
 	mu sync.Mutex
 
 	ringBuffer *ringbuffer.RingBuffer[T]
 	processors []processor.EventProcessor
 	mode       consumerMode
-	started    atomic.Bool
+	startDone  chan struct{}
 }
 
 type consumerMode uint8
@@ -43,26 +41,6 @@ const (
 	consumerModeFanOut
 	consumerModeGraph
 )
-
-type processorStopper interface {
-	Stop()
-}
-
-type processorWaitTask struct {
-	processor processor.EventProcessor
-	stopOnce  *sync.Once
-	stopper   processorStopper
-	errc      chan<- error
-}
-
-func (task processorWaitTask) run() {
-	err := task.processor.Wait()
-	if err != nil {
-		task.stopOnce.Do(task.stopper.Stop)
-	}
-
-	task.errc <- err
-}
 
 // New creates a high-level Disruptor facade backed by a ring buffer.
 func New[T any](
@@ -77,7 +55,6 @@ func New[T any](
 
 	return &Disruptor[T]{
 		ringBuffer: ringBuffer,
-		processors: []processor.EventProcessor{},
 	}, nil
 }
 
@@ -93,7 +70,8 @@ func (d *Disruptor[T]) HandleEventsWith(
 	return d.HandleEventsWithOptions(handlers)
 }
 
-// HandleEventsWithOptions registers handlers with processor-level options.
+// HandleEventsWithOptions registers one processor per handler. Options apply
+// to every processor. Registration rolls back producer gates on failure.
 func (d *Disruptor[T]) HandleEventsWithOptions(
 	handlers []event.Handler[T],
 	opts ...processor.Option[T],
@@ -109,7 +87,7 @@ func (d *Disruptor[T]) HandleEventsWithOptions(
 
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	if d.started.Load() {
+	if d.startDone != nil {
 		return nil, ErrClosed
 	}
 	if d.mode == consumerModeGraph {
@@ -144,64 +122,14 @@ func (d *Disruptor[T]) HandleEventsWithOptions(
 	return processors, nil
 }
 
-// Start starts all registered event processors.
-func (d *Disruptor[T]) Start(ctx context.Context) error {
-	if !d.started.CompareAndSwap(false, true) {
+// Both graph variants can share a ring. Validate the mode under d.mu before
+// building a plan, as building freezes the caller's graph.
+func (d *Disruptor[T]) checkGraphRegistration(method string) error {
+	if d.startDone != nil {
 		return ErrClosed
 	}
-
-	d.mu.Lock()
-	processors := append([]processor.EventProcessor(nil), d.processors...)
-	d.mu.Unlock()
-
-	for _, processor := range processors {
-		if err := processor.Start(ctx); err != nil {
-			d.Stop()
-			return fmt.Errorf("starting event processor: %w", err)
-		}
+	if d.mode == consumerModeFanOut {
+		return fmt.Errorf("%w: %s cannot be used after HandleEventsWith", ErrConsumerModeConflict, method)
 	}
-
 	return nil
-}
-
-// Stop requests all registered processors to stop.
-func (d *Disruptor[T]) Stop() {
-	d.mu.Lock()
-	processors := append([]processor.EventProcessor(nil), d.processors...)
-	d.mu.Unlock()
-
-	for _, processor := range processors {
-		processor.Stop()
-	}
-}
-
-// Wait waits for all processors and joins their terminal errors.
-func (d *Disruptor[T]) Wait() error {
-	d.mu.Lock()
-	processors := append([]processor.EventProcessor(nil), d.processors...)
-	d.mu.Unlock()
-	if len(processors) == 0 {
-		return nil
-	}
-
-	var stopOnce sync.Once
-	errc := make(chan error, len(processors))
-	for _, processor := range processors {
-		task := processorWaitTask{
-			processor: processor,
-			stopOnce:  &stopOnce,
-			stopper:   d,
-			errc:      errc,
-		}
-		go task.run()
-	}
-
-	errs := make([]error, 0, len(processors))
-	for range processors {
-		if err := <-errc; err != nil {
-			errs = append(errs, err)
-		}
-	}
-
-	return errors.Join(errs...)
 }

@@ -16,8 +16,8 @@ package runtimegraph
 
 import (
 	"fmt"
-	"sort"
 
+	"github.com/photowey/disruptor.go/internal/topology"
 	"github.com/photowey/disruptor.go/pkg/event"
 	"github.com/photowey/disruptor.go/pkg/expression"
 	"github.com/photowey/disruptor.go/pkg/graph"
@@ -80,98 +80,70 @@ func (g *RuntimeGraph[T]) BuildPlan() (*Plan[T], error) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 
-	if g.handled {
+	if g.frozen {
 		return nil, ErrHandled
 	}
-	if err := g.validateLocked(); err != nil {
+	layout, err := g.validateLocked()
+	if err != nil {
 		return nil, err
 	}
+	g.frozen = true
 
-	g.freezeHandledLocked()
-
-	nodeNames := make([]string, 0, len(g.nodes))
-	for name := range g.nodes {
-		nodeNames = append(nodeNames, name)
+	plan := &Plan[T]{
+		Name:         g.name,
+		Snapshot:     g.snapshotLocked(layout),
+		Nodes:        make(map[string]*PlanNode[T], len(layout.Nodes)),
+		NodesByIndex: make([]PlanNode[T], len(layout.Nodes)),
+		Start:        make([]PlanEdge[T], 0, len(layout.Entries)),
 	}
-	sort.Strings(nodeNames)
-
-	nodesByIndex := make([]PlanNode[T], len(nodeNames))
-	nodes := make(map[string]*PlanNode[T], len(g.nodes))
-	indexByName := make(map[string]int, len(g.nodes))
-	for index, name := range nodeNames {
+	for index, name := range layout.Nodes {
 		node := g.nodes[name]
-		nodesByIndex[index] = PlanNode[T]{
+		exceptionHandler := node.exceptionHandler
+		if retry, ok := exceptionHandler.(*event.RetryExceptionHandler[T]); ok {
+			exceptionHandler = retry.Clone()
+		}
+		plan.NodesByIndex[index] = PlanNode[T]{
 			Index:            index,
 			Name:             node.name,
 			Handler:          node.handler,
-			ExceptionHandler: node.exceptionHandler,
+			ExceptionHandler: exceptionHandler,
 			Label:            node.label,
 		}
-		nodes[name] = &nodesByIndex[index]
-		indexByName[name] = index
+		plan.Nodes[name] = &plan.NodesByIndex[index]
 	}
+	plan.connect(layout.Edges, g.edges)
+	return plan, nil
+}
 
-	edgesByFrom := make(map[string][]PlanEdge[T])
-	startEdges := make([]PlanEdge[T], 0)
-	for key, edge := range g.edges {
+// The validated layout orders destinations within each source. Only leaves
+// have an END edge, so no outgoing list needs a second sort.
+func (p *Plan[T]) connect(keys []topology.Edge, edges map[topology.Edge]*runtimeGraphEdge[T]) {
+	for _, key := range keys {
+		edge := edges[key]
 		planEdge := PlanEdge[T]{
 			From:              key.From,
 			To:                key.To,
-			FromIndex:         planIndex(indexByName, key.From),
-			ToIndex:           planIndex(indexByName, key.To),
+			FromIndex:         planIndex(p.Nodes, key.From),
+			ToIndex:           planIndex(p.Nodes, key.To),
 			Condition:         edge.condition,
 			CompiledCondition: edge.compiledCondition,
 		}
 		if key.From == graph.StartNode {
-			startEdges = append(startEdges, planEdge)
+			p.Start = append(p.Start, planEdge)
 		} else {
-			edgesByFrom[key.From] = append(edgesByFrom[key.From], planEdge)
+			node := &p.NodesByIndex[planEdge.FromIndex]
+			node.Outgoing = append(node.Outgoing, planEdge)
 		}
 		if key.To != graph.EndNode {
-			nodesByIndex[planEdge.ToIndex].Incoming++
+			p.NodesByIndex[planEdge.ToIndex].Incoming++
 		}
 	}
-	sort.Sort(planEdgesByDestination[T](startEdges))
-	for from := range edgesByFrom {
-		sort.Sort(planEdgesByDestination[T](edgesByFrom[from]))
-		fromIndex := indexByName[from]
-		nodesByIndex[fromIndex].Outgoing = append(nodesByIndex[fromIndex].Outgoing, edgesByFrom[from]...)
-	}
-	for index := range nodesByIndex {
-		if nodesByIndex[index].Incoming == 0 {
-			// Validation guarantees at least one incoming edge; this keeps the
-			// scheduler safe if a future validation rule changes.
-			nodesByIndex[index].Incoming = 1
-		}
-	}
-
-	return &Plan[T]{
-		Name:         g.name,
-		Snapshot:     g.snapshotLocked(),
-		Nodes:        nodes,
-		NodesByIndex: nodesByIndex,
-		Start:        startEdges,
-	}, nil
 }
 
-func planIndex(indexByName map[string]int, name string) int {
-	if index, ok := indexByName[name]; ok {
-		return index
+func planIndex[T any](nodes map[string]*PlanNode[T], name string) int {
+	if node := nodes[name]; node != nil {
+		return node.Index
 	}
 
 	return VirtualNodeIndex
-}
-
-type planEdgesByDestination[T any] []PlanEdge[T]
-
-func (edges planEdgesByDestination[T]) Len() int {
-	return len(edges)
-}
-
-func (edges planEdgesByDestination[T]) Less(left int, right int) bool {
-	return edges[left].To < edges[right].To
-}
-
-func (edges planEdgesByDestination[T]) Swap(left int, right int) {
-	edges[left], edges[right] = edges[right], edges[left]
 }

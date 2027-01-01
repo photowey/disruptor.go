@@ -16,6 +16,7 @@ package main
 
 import (
 	"fmt"
+
 	"github.com/photowey/disruptor.go/pkg/event"
 	topology "github.com/photowey/disruptor.go/pkg/graph"
 )

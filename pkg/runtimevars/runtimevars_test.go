@@ -28,10 +28,25 @@ func TestValidatePath(t *testing.T) {
 		path    string
 		wantErr bool
 	}{
-		{name: "valid dotted path", path: "route.fast"},
-		{name: "empty path", path: "", wantErr: true},
-		{name: "trimmed path", path: " route.fast ", wantErr: true},
-		{name: "empty segment", path: "route..fast", wantErr: true},
+		{
+			name: "valid dotted path",
+			path: "route.fast",
+		},
+		{
+			name:    "empty path",
+			path:    "",
+			wantErr: true,
+		},
+		{
+			name:    "trimmed path",
+			path:    " route.fast ",
+			wantErr: true,
+		},
+		{
+			name:    "empty segment",
+			path:    "route..fast",
+			wantErr: true,
+		},
 	}
 
 	for _, tt := range tests {
@@ -77,9 +92,18 @@ func TestCompilePathRejectsInvalidPaths(t *testing.T) {
 		name string
 		path string
 	}{
-		{name: "empty", path: ""},
-		{name: "trimmed", path: " route.fast "},
-		{name: "empty segment", path: "route..fast"},
+		{
+			name: "empty",
+			path: "",
+		},
+		{
+			name: "trimmed",
+			path: " route.fast ",
+		},
+		{
+			name: "empty segment",
+			path: "route..fast",
+		},
 	}
 
 	for _, tt := range tests {
@@ -176,13 +200,41 @@ func TestTypedValueFromAnyCoversPrimitiveKinds(t *testing.T) {
 		raw  any
 		kind TypedValueKind
 	}{
-		{name: "nil", raw: nil, kind: TypedValueNil},
-		{name: "bool", raw: true, kind: TypedValueBool},
-		{name: "int", raw: int64(-1), kind: TypedValueInt},
-		{name: "uint", raw: uint64(1), kind: TypedValueUint},
-		{name: "float", raw: float64(1.5), kind: TypedValueFloat},
-		{name: "string", raw: "paid", kind: TypedValueString},
-		{name: "object", raw: struct{}{}, kind: TypedValueObject},
+		{
+			name: "nil",
+			raw:  nil,
+			kind: TypedValueNil,
+		},
+		{
+			name: "bool",
+			raw:  true,
+			kind: TypedValueBool,
+		},
+		{
+			name: "int",
+			raw:  int64(-1),
+			kind: TypedValueInt,
+		},
+		{
+			name: "uint",
+			raw:  uint64(1),
+			kind: TypedValueUint,
+		},
+		{
+			name: "float",
+			raw:  float64(1.5),
+			kind: TypedValueFloat,
+		},
+		{
+			name: "string",
+			raw:  "paid",
+			kind: TypedValueString,
+		},
+		{
+			name: "object",
+			raw:  struct{}{},
+			kind: TypedValueObject,
+		},
 	}
 
 	for _, tt := range tests {
@@ -229,7 +281,10 @@ func TestViewLookupValueUsesTypedSources(t *testing.T) {
 	view := View[any]{
 		Bag: typedVariablesSource{
 			values: map[string]TypedValue{
-				"route.fast": {Kind: TypedValueBool, Bool: true},
+				"route.fast": {
+					Kind: TypedValueBool,
+					Bool: true,
+				},
 			},
 		},
 		Provider: VariablesFunc(func(path string) (any, bool) {
@@ -256,7 +311,9 @@ func TestViewLookupValueUsesResolverJSONTags(t *testing.T) {
 		RiskScore int64 `json:"risk_score"`
 	}
 
-	ev := event{RiskScore: 91}
+	ev := event{
+		RiskScore: 91,
+	}
 	view := View[event]{
 		Resolver: NewReflectionResolver[event](),
 		Event:    &ev,
@@ -368,7 +425,9 @@ func TestContextResetClearsBagAndUpdatesRequest(t *testing.T) {
 		Value int64 `json:"value"`
 	}
 
-	first := event{Value: 1}
+	first := event{
+		Value: 1,
+	}
 	ctx := NewContext(Request[event]{
 		Context:  context.Background(),
 		Event:    &first,
@@ -378,7 +437,9 @@ func TestContextResetClearsBagAndUpdatesRequest(t *testing.T) {
 		t.Fatalf("Set: %v", err)
 	}
 
-	second := event{Value: 2}
+	second := event{
+		Value: 2,
+	}
 	ctx.Reset(Request[event]{
 		Context:  context.Background(),
 		Event:    &second,
@@ -398,7 +459,9 @@ func BenchmarkViewLookupValueJSONTagResolver(b *testing.B) {
 		RiskScore int64 `json:"risk_score"`
 	}
 
-	ev := event{RiskScore: 91}
+	ev := event{
+		RiskScore: 91,
+	}
 	view := View[event]{
 		Resolver: NewReflectionResolver[event](),
 		Event:    &ev,

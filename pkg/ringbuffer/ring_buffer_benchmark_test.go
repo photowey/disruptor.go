@@ -25,6 +25,7 @@ import (
 )
 
 var benchmarkIntSink int64
+
 var benchmarkEventSink *longEvent
 
 func BenchmarkSequenceValue(b *testing.B) {
@@ -70,7 +71,9 @@ func BenchmarkSequenceCompareAndSwap(b *testing.B) {
 
 func BenchmarkRingBufferGet(b *testing.B) {
 	rb, err := ringbuffer.New(
-		event.FactoryFunc[longEvent](func() longEvent { return longEvent{} }),
+		event.FactoryFunc[longEvent](func() longEvent {
+			return longEvent{}
+		}),
 		65536,
 	)
 	if err != nil {
@@ -87,7 +90,9 @@ func BenchmarkRingBufferGet(b *testing.B) {
 
 func BenchmarkRingBufferNextPublish(b *testing.B) {
 	rb, err := ringbuffer.New(
-		event.FactoryFunc[longEvent](func() longEvent { return longEvent{} }),
+		event.FactoryFunc[longEvent](func() longEvent {
+			return longEvent{}
+		}),
 		65536,
 	)
 	if err != nil {
@@ -109,7 +114,9 @@ func BenchmarkRingBufferNextPublish(b *testing.B) {
 
 func BenchmarkRingBufferTryNextPublish(b *testing.B) {
 	rb, err := ringbuffer.New(
-		event.FactoryFunc[longEvent](func() longEvent { return longEvent{} }),
+		event.FactoryFunc[longEvent](func() longEvent {
+			return longEvent{}
+		}),
 		65536,
 	)
 	if err != nil {
@@ -131,7 +138,9 @@ func BenchmarkRingBufferNextNPublishRange(b *testing.B) {
 	for _, batchSize := range []int64{1, 4, 16, 64, 256} {
 		b.Run(fmt.Sprintf("batch_%d", batchSize), func(b *testing.B) {
 			rb, err := ringbuffer.New(
-				event.FactoryFunc[longEvent](func() longEvent { return longEvent{} }),
+				event.FactoryFunc[longEvent](func() longEvent {
+					return longEvent{}
+				}),
 				65536,
 			)
 			if err != nil {
@@ -158,7 +167,9 @@ func BenchmarkRingBufferNextNPublishRange(b *testing.B) {
 
 func BenchmarkBarrierWaitForPublishedSequence(b *testing.B) {
 	rb, err := ringbuffer.New(
-		event.FactoryFunc[longEvent](func() longEvent { return longEvent{} }),
+		event.FactoryFunc[longEvent](func() longEvent {
+			return longEvent{}
+		}),
 		65536,
 	)
 	if err != nil {

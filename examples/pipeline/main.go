@@ -17,9 +17,10 @@ package main
 import (
 	"context"
 	"fmt"
+	"strings"
+
 	"github.com/photowey/disruptor.go/pkg/event"
 	topology "github.com/photowey/disruptor.go/pkg/graph"
-	"strings"
 
 	"github.com/photowey/disruptor.go/pkg/disruptor"
 )
@@ -62,9 +63,15 @@ func main() {
 
 	steps := make(chan string, 3)
 	graph := topology.Must[orderEvent]("order-pipeline").
-		MustNode("validate", pipelineHandler{steps: steps}).
-		MustNode("enrich", pipelineHandler{steps: steps}).
-		MustNode("persist", pipelineHandler{steps: steps}).
+		MustNode("validate", pipelineHandler{
+			steps: steps,
+		}).
+		MustNode("enrich", pipelineHandler{
+			steps: steps,
+		}).
+		MustNode("persist", pipelineHandler{
+			steps: steps,
+		}).
 		MustEdge(topology.StartNode, "validate").
 		MustEdge("validate", "enrich").
 		MustEdge("enrich", "persist").
@@ -77,7 +84,9 @@ func main() {
 		panic(err)
 	}
 
-	if err := d.RingBuffer().PublishEvent(ctx, orderTranslator{id: 7}); err != nil {
+	if err := d.RingBuffer().PublishEvent(ctx, orderTranslator{
+		id: 7,
+	}); err != nil {
 		panic(err)
 	}
 

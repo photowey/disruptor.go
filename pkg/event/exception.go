@@ -16,8 +16,6 @@ package event
 
 import (
 	"context"
-	"fmt"
-	"sync"
 )
 
 // ExceptionAction defines how a processor should react to a failure.
@@ -34,14 +32,17 @@ const (
 	ExceptionActionRetry
 )
 
-// ExceptionHandler decides how event and lifecycle failures are handled.
+// ExceptionHandler selects an action for each failed callback. Batch start
+// and processor start both call HandleStartException. Custom policies shared
+// by processors must synchronize any mutable state they hold.
 type ExceptionHandler[T any] interface {
 	HandleEventException(request Exception[T]) ExceptionAction
 	HandleStartException(request LifecycleException) ExceptionAction
 	HandleShutdownException(request LifecycleException) ExceptionAction
 }
 
-// Exception reports an event handling failure.
+// Exception reports a failed delivery. Event is the borrowed ring slot
+// associated with Sequence and is valid only during the callback.
 type Exception[T any] struct {
 	Context  context.Context
 	Event    *T
@@ -50,7 +51,7 @@ type Exception[T any] struct {
 	Node     Node
 }
 
-// LifecycleException reports a start or shutdown failure.
+// LifecycleException reports a processor start, batch start or shutdown failure.
 type LifecycleException struct {
 	Context context.Context
 	Err     error
@@ -59,104 +60,24 @@ type LifecycleException struct {
 
 // NewFatalExceptionHandler returns a handler that halts on every failure.
 func NewFatalExceptionHandler[T any]() ExceptionHandler[T] {
-	return fatalExceptionHandler[T]{}
+	return fixedExceptionHandler[T](ExceptionActionHalt)
 }
 
 // NewIgnoreExceptionHandler returns a handler that continues after failures.
 func NewIgnoreExceptionHandler[T any]() ExceptionHandler[T] {
-	return ignoreExceptionHandler[T]{}
+	return fixedExceptionHandler[T](ExceptionActionContinue)
 }
 
-type fatalExceptionHandler[T any] struct{}
+type fixedExceptionHandler[T any] ExceptionAction
 
-func (fatalExceptionHandler[T]) HandleEventException(Exception[T]) ExceptionAction {
-	return ExceptionActionHalt
+func (h fixedExceptionHandler[T]) HandleEventException(Exception[T]) ExceptionAction {
+	return ExceptionAction(h)
 }
 
-func (fatalExceptionHandler[T]) HandleStartException(LifecycleException) ExceptionAction {
-	return ExceptionActionHalt
+func (h fixedExceptionHandler[T]) HandleStartException(LifecycleException) ExceptionAction {
+	return ExceptionAction(h)
 }
 
-func (fatalExceptionHandler[T]) HandleShutdownException(LifecycleException) ExceptionAction {
-	return ExceptionActionHalt
-}
-
-type ignoreExceptionHandler[T any] struct{}
-
-func (ignoreExceptionHandler[T]) HandleEventException(Exception[T]) ExceptionAction {
-	return ExceptionActionContinue
-}
-
-func (ignoreExceptionHandler[T]) HandleStartException(LifecycleException) ExceptionAction {
-	return ExceptionActionContinue
-}
-
-func (ignoreExceptionHandler[T]) HandleShutdownException(LifecycleException) ExceptionAction {
-	return ExceptionActionContinue
-}
-
-// RetryExceptionHandler retries failed events before using an exhausted action.
-type RetryExceptionHandler[T any] struct {
-	mu              sync.Mutex
-	maxRetries      int
-	exhaustedAction ExceptionAction
-	attempts        map[int64]int
-}
-
-// NewRetryExceptionHandler creates a bounded retry exception handler.
-func NewRetryExceptionHandler[T any](
-	maxRetries int,
-	exhaustedAction ExceptionAction,
-) (*RetryExceptionHandler[T], error) {
-	if maxRetries < 0 {
-		return nil, fmt.Errorf("event: max retries must be non-negative")
-	}
-	if exhaustedAction == ExceptionActionUnknown || exhaustedAction == ExceptionActionRetry {
-		return nil, fmt.Errorf("event: invalid exhausted retry action")
-	}
-
-	return &RetryExceptionHandler[T]{
-		maxRetries:      maxRetries,
-		exhaustedAction: exhaustedAction,
-		attempts:        make(map[int64]int),
-	}, nil
-}
-
-// HandleEventException returns retry until the configured retry budget is exhausted.
-func (h *RetryExceptionHandler[T]) HandleEventException(
-	request Exception[T],
-) ExceptionAction {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-
-	attempts := h.attempts[request.Sequence]
-	if attempts < h.maxRetries {
-		h.attempts[request.Sequence] = attempts + 1
-		return ExceptionActionRetry
-	}
-
-	delete(h.attempts, request.Sequence)
-	return h.exhaustedAction
-}
-
-// HandleStartException halts processors when lifecycle start fails.
-func (h *RetryExceptionHandler[T]) HandleStartException(
-	request LifecycleException,
-) ExceptionAction {
-	return ExceptionActionHalt
-}
-
-// HandleShutdownException halts processors when lifecycle shutdown fails.
-func (h *RetryExceptionHandler[T]) HandleShutdownException(
-	request LifecycleException,
-) ExceptionAction {
-	return ExceptionActionHalt
-}
-
-// ResetRetry clears retry state after a sequence succeeds.
-func (h *RetryExceptionHandler[T]) ResetRetry(sequence int64) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-
-	delete(h.attempts, sequence)
+func (h fixedExceptionHandler[T]) HandleShutdownException(LifecycleException) ExceptionAction {
+	return ExceptionAction(h)
 }

@@ -15,14 +15,11 @@
 package benchmarks
 
 import (
-	"context"
-	"errors"
-	"github.com/photowey/disruptor.go/pkg/event"
-	topology "github.com/photowey/disruptor.go/pkg/graph"
-	"sync/atomic"
 	"testing"
 
-	"github.com/photowey/disruptor.go/pkg/disruptor"
+	topology "github.com/photowey/disruptor.go/pkg/graph"
+	"github.com/photowey/disruptor.go/pkg/ringbuffer"
+	"github.com/photowey/disruptor.go/pkg/sequence"
 )
 
 func BenchmarkGraphTopology(b *testing.B) {
@@ -34,110 +31,65 @@ func BenchmarkGraphTopology(b *testing.B) {
 }
 
 func benchmarkGraphTopology(b *testing.B, shape string) {
-	b.Helper()
-
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
-	d, err := disruptor.New(
-		event.FactoryFunc[benchEvent](func() benchEvent { return benchEvent{} }),
-		65536,
-	)
+	d := newBenchmarkDisruptor[benchEvent](b, ringbuffer.ProducerTypeSingle)
+	processors, err := d.HandleGraph(newBenchmarkGraph(b, shape))
 	if err != nil {
-		b.Fatalf("new disruptor: %v", err)
-	}
-
-	var processed atomic.Int64
-	graph, handlerCount := newBenchmarkGraph(shape, &processed)
-	if _, err := d.HandleGraph(graph); err != nil {
 		b.Fatalf("handle graph: %v", err)
 	}
-	if err := d.Start(ctx); err != nil {
-		b.Fatalf("start disruptor: %v", err)
-	}
 
-	publishContext := context.Background()
-	var published int64
-	b.ReportAllocs()
-	b.ResetTimer()
-	for b.Loop() {
-		sequence, err := d.RingBuffer().Next(publishContext)
-		if err != nil {
-			b.Fatalf("next: %v", err)
+	var leaves []*sequence.Sequence
+	for _, name := range processors.Snapshot().Leaves {
+		leaf, ok := processors.Sequence(name)
+		if !ok || leaf == nil {
+			b.Fatalf("missing sequence for leaf %q", name)
 		}
-		d.RingBuffer().Get(sequence).Value = published
-		d.RingBuffer().Publish(sequence)
-		published++
+		leaves = append(leaves, leaf)
 	}
-	elapsed := b.Elapsed().Seconds()
-	b.StopTimer()
-
-	target := published * int64(handlerCount)
-	waitForBenchmarkEvents(b, &processed, target)
-
-	d.Stop()
-	if err := d.Wait(); err != nil && !errors.Is(err, context.Canceled) {
-		b.Fatalf("wait disruptor: %v", err)
+	if len(leaves) == 0 {
+		b.Fatal("graph has no leaves")
 	}
-
-	if elapsed > 0 {
-		b.ReportMetric(float64(published)/elapsed, "events/s")
-	}
+	benchmarkThroughput(b, d, sequence.NewMinimumReader(leaves...), false)
 }
 
-func newBenchmarkGraph(
-	shape string,
-	processed *atomic.Int64,
-) (*topology.Graph[benchEvent], int) {
-	handler := graphBenchHandler{processed: processed}
+func newBenchmarkGraph(b *testing.B, shape string) *topology.Graph[benchEvent] {
 	switch shape {
 	case "single_node":
 		return topology.Must[benchEvent]("single-node").
-			MustNode("A", handler).
+			MustNode("A", benchmarkHandler(b, "A", b.N)).
 			MustEdge(topology.StartNode, "A").
-			MustEdge("A", topology.EndNode), 1
+			MustEdge("A", topology.EndNode)
 	case "pipeline":
 		return topology.Must[benchEvent]("pipeline").
-			MustNode("A", handler).
-			MustNode("B", handler).
-			MustNode("C", handler).
+			MustNode("A", benchmarkHandler(b, "A", b.N)).
+			MustNode("B", benchmarkHandler(b, "B", b.N)).
+			MustNode("C", benchmarkHandler(b, "C", b.N)).
 			MustEdge(topology.StartNode, "A").
 			MustEdge("A", "B").
 			MustEdge("B", "C").
-			MustEdge("C", topology.EndNode), 3
+			MustEdge("C", topology.EndNode)
 	case "fan_in":
 		graph := topology.Must[benchEvent]("fan-in").
-			MustNode("A", handler).
-			MustNode("B", handler).
-			MustNode("C", handler).
+			MustNode("A", benchmarkHandler(b, "A", b.N)).
+			MustNode("B", benchmarkHandler(b, "B", b.N)).
+			MustNode("C", benchmarkHandler(b, "C", b.N)).
 			MustEdge(topology.StartNode, "A").
 			MustEdge(topology.StartNode, "B").
 			MustEdge("C", topology.EndNode)
 		graph.Join("A", "B").MustTo("C")
-		return graph, 3
+		return graph
 	case "diamond":
 		graph := topology.Must[benchEvent]("diamond").
-			MustNode("A", handler).
-			MustNode("B", handler).
-			MustNode("C", handler).
-			MustNode("D", handler).
+			MustNode("A", benchmarkHandler(b, "A", b.N)).
+			MustNode("B", benchmarkHandler(b, "B", b.N)).
+			MustNode("C", benchmarkHandler(b, "C", b.N)).
+			MustNode("D", benchmarkHandler(b, "D", b.N)).
 			MustEdge(topology.StartNode, "A").
 			MustEdge("A", "B").
 			MustEdge("A", "C")
 		graph.Join("B", "C").MustTo("D")
 		graph.MustEdge("D", topology.EndNode)
-		return graph, 4
+		return graph
 	default:
 		panic("unknown graph benchmark shape: " + shape)
 	}
-}
-
-type graphBenchHandler struct {
-	processed *atomic.Int64
-}
-
-func (h graphBenchHandler) OnEvent(request event.Request[benchEvent]) error {
-	benchmarkValueSink.Store(request.Event.Value)
-	h.processed.Add(1)
-	return nil
 }

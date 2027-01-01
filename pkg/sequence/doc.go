@@ -12,6 +12,11 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Package sequence exposes the public padded sequence primitive used for
-// producer gating, barriers, processors, and low-level integrations.
+// Package sequence exposes padded atomic counters for publication and
+// consumption. A counter starts at InitialValue before the first event.
+// Pass sequences by pointer so barriers continue to observe the same counter.
+//
+// NewMinimumReader captures the non-nil dependencies at construction. Reading
+// it samples their current progress. Advancing a gate directly also requires
+// waking blocked producers through the associated ring buffer.
 package sequence

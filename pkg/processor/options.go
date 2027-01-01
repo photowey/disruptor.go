@@ -20,6 +20,18 @@ import (
 	"github.com/photowey/disruptor.go/pkg/event"
 )
 
+// BatchConfig specifies how a processor participates in a consumer graph.
+// ProducerGating registers the sequence with the ring until exit. HaltAdvances
+// commits a failed event before stopping. Graphs leave it false so dependent
+// consumers cannot observe a failed sequence.
+type BatchConfig[T any] struct {
+	ExceptionHandler event.ExceptionHandler[T]
+	ProducerGating   bool
+	HaltAdvances     bool
+	Node             event.Node
+	HaltNotifier     HaltNotifier
+}
+
 // Option configures a batch event processor.
 type Option[T any] func(config *options[T]) error
 
@@ -27,7 +39,8 @@ type options[T any] struct {
 	exceptionHandler event.ExceptionHandler[T]
 }
 
-// WithExceptionHandler sets the processor exception handler.
+// WithExceptionHandler overrides the configured failure policy. Each
+// processor clones a built-in retry handler to keep its own attempt budget.
 func WithExceptionHandler[T any](handler event.ExceptionHandler[T]) Option[T] {
 	return func(config *options[T]) error {
 		if handler == nil {
@@ -39,8 +52,26 @@ func WithExceptionHandler[T any](handler event.ExceptionHandler[T]) Option[T] {
 	}
 }
 
-func defaultOptions[T any]() options[T] {
-	return options[T]{
-		exceptionHandler: event.NewFatalExceptionHandler[T](),
+func resolveExceptionHandler[T any](
+	handler event.ExceptionHandler[T],
+	opts []Option[T],
+) (event.ExceptionHandler[T], error) {
+	if handler == nil {
+		handler = event.NewFatalExceptionHandler[T]()
 	}
+	config := options[T]{
+		exceptionHandler: handler,
+	}
+	for _, opt := range opts {
+		if opt == nil {
+			continue
+		}
+		if err := opt(&config); err != nil {
+			return nil, fmt.Errorf("applying processor option: %w", err)
+		}
+	}
+	if retry, ok := config.exceptionHandler.(*event.RetryExceptionHandler[T]); ok {
+		return retry.Clone(), nil
+	}
+	return config.exceptionHandler, nil
 }

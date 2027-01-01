@@ -1,0 +1,123 @@
+site_name: Disruptor.go Guide
+site_description: Sequence ownership, bounded event processing and graph routing in Go
+site_url: !ENV [DOCS_SITE_URL, "https://photowey.github.io/disruptor.go/"]
+site_author: The photowey/disruptor.go Authors
+repo_name: photowey/disruptor.go
+repo_url: https://github.com/photowey/disruptor.go
+copyright: Copyright &copy; 2026 - present The photowey/disruptor.go Authors
+
+validation:
+  links:
+    anchors: warn
+
+theme:
+  name: material
+  language: en
+  font: false
+  icon:
+    logo: material/sync-circle
+  features:
+    - content.code.copy
+    - navigation.footer
+    - navigation.indexes
+    - navigation.sections
+    - navigation.tabs
+    - navigation.top
+    - navigation.tracking
+    - search.highlight
+    - search.suggest
+    - toc.follow
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: teal
+      accent: amber
+      toggle:
+        icon: material/toggle-switch
+        name: Switch to dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: teal
+      accent: amber
+      toggle:
+        icon: material/toggle-switch-off
+        name: Switch to light mode
+
+plugins:
+  - i18n:
+      docs_structure: suffix
+      fallback_to_default: false
+      reconfigure_material: true
+      # Use bundled English search with Han boundaries; avoid a remote tokenizer.
+      reconfigure_search: false
+      languages:
+        - locale: en
+          default: true
+          name: English
+          build: true
+        - locale: zh
+          name: 简体中文
+          build: true
+          site_name: Disruptor.go 使用手册
+          site_description: Go 中的序列管理、事件处理与图路由
+          nav:
+            - 概览: index.md
+            - 入门:
+                - 快速开始: quick-start.md
+                - 架构: architecture.md
+            - 行为契约:
+                - 发布与背压: contracts/publication.md
+                - 处理器生命周期: contracts/processing.md
+                - 静态依赖图: contracts/graphs.md
+                - 运行时路由: contracts/routing.md
+                - 变量与表达式: contracts/expressions.md
+            - 参与开发:
+                - 开发指南: development.md
+                - 基准测试: benchmarks.md
+          theme:
+            language: zh
+  - search:
+      lang: en
+      separator: '[\s\-]+|(?=[\u4e00-\u9fff])|(?<=[\u4e00-\u9fff])'
+  - minify:
+      minify_html: true
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - def_list
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tabbed:
+      alternate_style: true
+
+extra_css:
+  - assets/stylesheets/ecosystem.css
+
+extra:
+  generator: false
+
+nav:
+  - Overview: index.md
+  - Getting started:
+      - Quick start: quick-start.md
+      - Architecture: architecture.md
+  - Contracts:
+      - Publication and backpressure: contracts/publication.md
+      - Processor lifecycle: contracts/processing.md
+      - Static graphs: contracts/graphs.md
+      - Runtime routing: contracts/routing.md
+      - Variables and expressions: contracts/expressions.md
+  - Contributing:
+      - Development: development.md
+      - Benchmarks: benchmarks.md

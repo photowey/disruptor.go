@@ -18,9 +18,10 @@ import (
 	"context"
 	"errors"
 
-	runtimevars "github.com/photowey/disruptor.go/pkg/runtimevars"
+	"github.com/photowey/disruptor.go/pkg/runtimevars"
 )
 
+// ErrInvalid identifies invalid expression syntax or operand types.
 var ErrInvalid = errors.New("expression: invalid expression")
 
 // Expression is a compiled-at-registration runtime graph expression.
@@ -66,14 +67,6 @@ const (
 	ValueNil
 )
 
-// NumberKind identifies a custom extension number type.
-type NumberKind string
-
-// Number is implemented by custom expression number values.
-type Number interface {
-	NumberKind() NumberKind
-}
-
 // Value is the evaluator's normalized value representation.
 type Value struct {
 	Kind   ValueKind
@@ -84,67 +77,4 @@ type Value struct {
 	Uint   uint64
 	Float  float64
 	String string
-}
-
-// ValueConvertRequest describes a converter request.
-type ValueConvertRequest struct {
-	Value any
-}
-
-// ValueConverter converts raw values into expression values.
-type ValueConverter interface {
-	Convert(request ValueConvertRequest) (Value, bool, error)
-}
-
-// NumericComparator compares extension number values.
-type NumericComparator interface {
-	CompareNumber(request NumberCompareRequest) (result int, handled bool, err error)
-}
-
-// NumberCompareRequest describes a custom number comparison request.
-type NumberCompareRequest struct {
-	Left  Value
-	Right Value
-}
-
-// NumberBoolConverter converts an extension number final result to bool.
-type NumberBoolConverter interface {
-	ConvertNumberToBool(request NumberBoolRequest) (value bool, handled bool, err error)
-}
-
-// NumberBoolRequest describes a custom number-to-bool conversion request.
-type NumberBoolRequest struct {
-	Value Value
-}
-
-// NumberAdapter groups the extension hooks needed for custom number semantics.
-type NumberAdapter interface {
-	ValueConverter
-	NumericComparator
-	NumberBoolConverter
-}
-
-// DefaultNumberAdapterOrder is used by adapters that do not define Order.
-const DefaultNumberAdapterOrder = 0
-
-// OrderedNumberAdapter can run before or after other number adapters.
-type OrderedNumberAdapter interface {
-	NumberAdapter
-	Order() int
-}
-
-// ValueConverterFunc adapts a function to ValueConverter.
-type ValueConverterFunc func(
-	request ValueConvertRequest,
-) (Value, bool, error)
-
-// Convert calls the wrapped converter function.
-func (fn ValueConverterFunc) Convert(
-	request ValueConvertRequest,
-) (Value, bool, error) {
-	if fn == nil {
-		return Value{}, false, nil
-	}
-
-	return fn(request)
 }

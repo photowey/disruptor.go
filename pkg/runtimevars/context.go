@@ -23,31 +23,6 @@ type Request[T any] struct {
 	Sequence int64
 }
 
-// Provider supplies read-only variables for one runtime event.
-type Provider[T any] interface {
-	Variables(request ProviderRequest[T]) (Variables, error)
-}
-
-// ProviderFunc adapts a function to Provider.
-type ProviderFunc[T any] func(request ProviderRequest[T]) (Variables, error)
-
-// Variables calls the wrapped provider function.
-func (fn ProviderFunc[T]) Variables(request ProviderRequest[T]) (Variables, error) {
-	if fn == nil {
-		return nil, nil
-	}
-
-	return fn(request)
-}
-
-// ProviderRequest describes a runtime variable provider request.
-type ProviderRequest[T any] struct {
-	Context   context.Context
-	Event     *T
-	Sequence  int64
-	GraphName string
-}
-
 // ContextView exposes mutable event-scoped runtime variables.
 type ContextView interface {
 	Variables
@@ -145,66 +120,6 @@ func (c *Context[T]) Variables() Variables {
 	return &c.variables
 }
 
-// View merges runtime bag, provider, and event resolver values.
-type View[T any] struct {
-	Bag       Variables
-	Provider  Variables
-	Resolver  Resolver[T]
-	Context   context.Context
-	Event     *T
-	Sequence  int64
-	GraphName string
-}
-
-// Lookup resolves a variable path with bag, provider, then event resolver order.
-func (v View[T]) Lookup(path string) (any, bool) {
-	if v.Bag != nil {
-		if value, ok := v.Bag.Lookup(path); ok {
-			return value, true
-		}
-	}
-	if v.Provider != nil {
-		if value, ok := v.Provider.Lookup(path); ok {
-			return value, true
-		}
-	}
-	if v.Resolver != nil {
-		value, ok, err := v.Resolver.Resolve(ResolveRequest[T]{
-			Context:   v.Context,
-			Event:     v.Event,
-			Sequence:  v.Sequence,
-			GraphName: v.GraphName,
-			Path:      path,
-		})
-		if err == nil && ok {
-			return value, true
-		}
-	}
-
-	return nil, false
-}
-
-// LookupValue resolves a runtime variable as a typed value.
-func (v View[T]) LookupValue(path string) (TypedValue, bool, error) {
-	if v.Bag != nil {
-		if typed, ok, err := lookupTypedValue(v.Bag, path); err != nil || ok {
-			return typed, ok, err
-		}
-	}
-	if v.Provider != nil {
-		if typed, ok, err := lookupTypedValue(v.Provider, path); err != nil || ok {
-			return typed, ok, err
-		}
-	}
-	if v.Resolver != nil {
-		if typed, ok, err := resolveTypedValue(v, path); err != nil || ok {
-			return typed, ok, err
-		}
-	}
-
-	return TypedValue{}, false, nil
-}
-
 // NoopContext implements empty runtime variable lookup and mutation.
 type NoopContext struct{}
 
@@ -226,44 +141,4 @@ func (NoopContext) Delete(path string) error {
 // Variables returns the no-op context as a read-only variable source.
 func (c NoopContext) Variables() Variables {
 	return c
-}
-
-func lookupTypedValue(source Variables, path string) (TypedValue, bool, error) {
-	if typed, ok := source.(TypedVariables); ok {
-		value, found, err := typed.LookupValue(path)
-		if err != nil || found {
-			return value, found, err
-		}
-	}
-	value, ok := source.Lookup(path)
-	if !ok {
-		return TypedValue{}, false, nil
-	}
-
-	return typedValueFromAny(value), true, nil
-}
-
-func resolveTypedValue[T any](view View[T], path string) (TypedValue, bool, error) {
-	if resolver, ok := view.Resolver.(TypedResolver[T]); ok {
-		return resolver.ResolveValue(ResolveRequest[T]{
-			Context:   view.Context,
-			Event:     view.Event,
-			Sequence:  view.Sequence,
-			GraphName: view.GraphName,
-			Path:      path,
-		})
-	}
-
-	value, ok, err := view.Resolver.Resolve(ResolveRequest[T]{
-		Context:   view.Context,
-		Event:     view.Event,
-		Sequence:  view.Sequence,
-		GraphName: view.GraphName,
-		Path:      path,
-	})
-	if err != nil || !ok {
-		return TypedValue{}, ok, err
-	}
-
-	return typedValueFromAny(value), true, nil
 }

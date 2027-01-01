@@ -30,7 +30,9 @@ func TestDisruptorFacadeStartsParallelConsumers(t *testing.T) {
 	defer cancel()
 
 	d, err := disruptor.New(
-		event.FactoryFunc[longEvent](func() longEvent { return longEvent{} }),
+		event.FactoryFunc[longEvent](func() longEvent {
+			return longEvent{}
+		}),
 		8,
 	)
 	if err != nil {
@@ -94,7 +96,9 @@ func TestDisruptorFacadeStartsParallelConsumers(t *testing.T) {
 
 func TestDisruptorHandleEventsWithRequiresHandler(t *testing.T) {
 	d, err := disruptor.New(
-		event.FactoryFunc[longEvent](func() longEvent { return longEvent{} }),
+		event.FactoryFunc[longEvent](func() longEvent {
+			return longEvent{}
+		}),
 		8,
 	)
 	if err != nil {
@@ -109,7 +113,9 @@ func TestDisruptorHandleEventsWithRequiresHandler(t *testing.T) {
 func TestDisruptorHandleEventsWithRollsBackAfterNilHandler(t *testing.T) {
 	t.Run("producer gating", func(t *testing.T) {
 		d, err := disruptor.New(
-			event.FactoryFunc[longEvent](func() longEvent { return longEvent{} }),
+			event.FactoryFunc[longEvent](func() longEvent {
+				return longEvent{}
+			}),
 			1,
 		)
 		if err != nil {
@@ -128,6 +134,7 @@ func TestDisruptorHandleEventsWithRollsBackAfterNilHandler(t *testing.T) {
 		if _, err := d.RingBuffer().TryNext(); err != nil {
 			t.Fatalf("first try next after failed registration: %v", err)
 		}
+		d.RingBuffer().Publish(0)
 		if _, err := d.RingBuffer().TryNext(); err != nil {
 			t.Fatalf("second try next after failed registration: %v", err)
 		}
@@ -138,7 +145,9 @@ func TestDisruptorHandleEventsWithRollsBackAfterNilHandler(t *testing.T) {
 		defer cancel()
 
 		d, err := disruptor.New(
-			event.FactoryFunc[longEvent](func() longEvent { return longEvent{} }),
+			event.FactoryFunc[longEvent](func() longEvent {
+				return longEvent{}
+			}),
 			8,
 		)
 		if err != nil {
@@ -186,7 +195,9 @@ func TestDisruptorRejectsHandlerRegistrationAfterStart(t *testing.T) {
 	defer cancel()
 
 	d, err := disruptor.New(
-		event.FactoryFunc[longEvent](func() longEvent { return longEvent{} }),
+		event.FactoryFunc[longEvent](func() longEvent {
+			return longEvent{}
+		}),
 		8,
 	)
 	if err != nil {
@@ -213,7 +224,9 @@ func TestDisruptorWaitReturnsProcessorError(t *testing.T) {
 	defer cancel()
 
 	d, err := disruptor.New(
-		event.FactoryFunc[longEvent](func() longEvent { return longEvent{} }),
+		event.FactoryFunc[longEvent](func() longEvent {
+			return longEvent{}
+		}),
 		8,
 	)
 	if err != nil {
@@ -242,7 +255,9 @@ func TestDisruptorWaitStopsPeerProcessorsWhenOneFails(t *testing.T) {
 	defer cancel()
 
 	d, err := disruptor.New(
-		event.FactoryFunc[longEvent](func() longEvent { return longEvent{} }),
+		event.FactoryFunc[longEvent](func() longEvent {
+			return longEvent{}
+		}),
 		8,
 	)
 	if err != nil {
@@ -268,11 +283,9 @@ func TestDisruptorWaitStopsPeerProcessorsWhenOneFails(t *testing.T) {
 	publishValues(t, d.RingBuffer(), 100)
 
 	waitDone := make(chan error, 1)
-	task := disruptorWaitTask{
-		disruptor: d,
-		done:      waitDone,
-	}
-	go task.run()
+	go func() {
+		waitDone <- d.Wait()
+	}()
 
 	select {
 	case err := <-waitDone:
@@ -281,18 +294,8 @@ func TestDisruptorWaitStopsPeerProcessorsWhenOneFails(t *testing.T) {
 		}
 	case <-time.After(200 * time.Millisecond):
 		d.Stop()
-		<-waitDone
-		t.Fatal("wait should stop peer processors after one processor fails")
+		t.Fatalf("wait required an external stop after peer failure: %v", <-waitDone)
 	}
-}
-
-type disruptorWaitTask struct {
-	disruptor *disruptor.Disruptor[longEvent]
-	done      chan<- error
-}
-
-func (task disruptorWaitTask) run() {
-	task.done <- task.disruptor.Wait()
 }
 
 var errDisruptorTestHandler = &testHandlerError{}

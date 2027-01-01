@@ -16,14 +16,10 @@ package benchmarks
 
 import (
 	"context"
-	"errors"
-	"sort"
-	"sync"
-	"sync/atomic"
+	"slices"
 	"testing"
 	"time"
 
-	"github.com/photowey/disruptor.go/pkg/disruptor"
 	"github.com/photowey/disruptor.go/pkg/event"
 	"github.com/photowey/disruptor.go/pkg/ringbuffer"
 	"github.com/photowey/disruptor.go/pkg/wait"
@@ -36,146 +32,76 @@ type latencyEvent struct {
 }
 
 func BenchmarkE2ELatencyQuantiles(b *testing.B) {
-	for _, tt := range []struct {
-		name         string
-		waitStrategy wait.Strategy
-	}{
-		{
-			name:         "blocking_1p_1c",
-			waitStrategy: wait.NewBlockingStrategy(),
-		},
-		{
-			name:         "busy_spin_1p_1c",
-			waitStrategy: wait.NewBusySpinStrategy(),
-		},
-	} {
-		b.Run(tt.name, func(b *testing.B) {
-			benchmarkE2ELatencyQuantiles(b, tt.waitStrategy)
+	for _, strategy := range benchmarkWaitStrategyCases() {
+		b.Run(strategy.name+"_1p_1c", func(b *testing.B) {
+			benchmarkE2ELatencyQuantiles(b, strategy.factory())
 		})
 	}
 }
 
-func benchmarkE2ELatencyQuantiles(
-	b *testing.B,
-	waitStrategy wait.Strategy,
-) {
-	b.Helper()
-
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-
-	d, err := disruptor.New(
-		event.FactoryFunc[latencyEvent](func() latencyEvent {
-			return latencyEvent{}
-		}),
-		65536,
-		ringbuffer.WithWaitStrategy(waitStrategy),
+func benchmarkE2ELatencyQuantiles(b *testing.B, strategy wait.Strategy) {
+	d := newBenchmarkDisruptor[latencyEvent](
+		b,
+		ringbuffer.ProducerTypeSingle,
+		ringbuffer.WithWaitStrategy(strategy),
 	)
-	if err != nil {
-		b.Fatalf("new disruptor: %v", err)
-	}
+	stride := latencySampleEvery(b.N)
+	sampleCount := 1 + (int64(b.N)-1)/stride
+	latencies := make([]int64, 0, sampleCount)
 
-	var processed atomic.Int64
-	sampleEvery := latencySampleEvery(b.N)
-	latencies := make([]int64, 0, latencySampleLimit)
-	var latenciesMu sync.Mutex
-	handler := event.HandlerFunc[latencyEvent](func(
-		request event.Request[latencyEvent],
-	) error {
-		count := processed.Add(1)
-		if (count-1)%sampleEvery == 0 {
-			latency := time.Since(request.Event.PublishedAt).Nanoseconds()
-			latenciesMu.Lock()
-			if len(latencies) < latencySampleLimit {
-				latencies = append(latencies, latency)
-			}
-			latenciesMu.Unlock()
+	// Each side tracks the next sampled sequence independently. Slots can wrap
+	// without clearing timestamps or reading the clock for unsampled events.
+	var nextHandle int64
+	handler := event.HandlerFunc[latencyEvent](func(request event.Request[latencyEvent]) error {
+		if request.Sequence == nextHandle {
+			latencies = append(latencies, time.Since(request.Event.PublishedAt).Nanoseconds())
+			nextHandle += stride
 		}
-
 		return nil
 	})
-	if _, err := d.HandleEventsWith(handler); err != nil {
-		b.Fatalf("handle events with: %v", err)
+	processors, err := d.HandleEventsWith(handler)
+	if err != nil {
+		b.Fatalf("handle events: %v", err)
 	}
-	if err := d.Start(ctx); err != nil {
-		b.Fatalf("start disruptor: %v", err)
-	}
+	startBenchmarkDisruptor(b, d)
 
-	started := time.Now()
+	ctx := context.Background()
+	rb := d.RingBuffer()
+	var nextPublish int64
 	b.ReportAllocs()
 	b.ResetTimer()
-	for b.Loop() {
-		sequence, err := d.RingBuffer().Next(ctx)
+	for range b.N {
+		seq, err := rb.Next(ctx)
 		if err != nil {
-			b.Fatalf("next: %v", err)
+			b.Fatalf("claim: %v", err)
 		}
-		d.RingBuffer().Get(sequence).PublishedAt = time.Now()
-		d.RingBuffer().Publish(sequence)
+		if seq == nextPublish {
+			rb.Get(seq).PublishedAt = time.Now()
+			nextPublish += stride
+		}
+		rb.Publish(seq)
 	}
-	b.StopTimer()
+	waitForBenchmarkSequence(b, processors[0].Sequence(), int64(b.N)-1)
+	stopThroughputTimer(b)
 
-	waitForBenchmarkEvents(b, &processed, int64(b.N))
-
-	d.Stop()
-	if err := d.Wait(); err != nil && !errors.Is(err, context.Canceled) {
-		b.Fatalf("wait disruptor: %v", err)
+	if int64(len(latencies)) != sampleCount {
+		b.Fatalf("latency samples = %d, want %d", len(latencies), sampleCount)
 	}
-
-	latenciesMu.Lock()
-	sort.Sort(latencySamplesByDuration(latencies))
+	slices.Sort(latencies)
 	reportLatencyQuantiles(b, latencies)
-	latenciesMu.Unlock()
-
-	elapsed := time.Since(started).Seconds()
-	if elapsed > 0 {
-		b.ReportMetric(float64(b.N)/elapsed, "events/s")
-	}
-}
-
-type latencySamplesByDuration []int64
-
-func (samples latencySamplesByDuration) Len() int {
-	return len(samples)
-}
-
-func (samples latencySamplesByDuration) Less(left int, right int) bool {
-	return samples[left] < samples[right]
-}
-
-func (samples latencySamplesByDuration) Swap(left int, right int) {
-	samples[left], samples[right] = samples[right], samples[left]
 }
 
 func latencySampleEvery(iterations int) int64 {
-	if iterations <= latencySampleLimit {
-		return 1
-	}
-
-	stride := iterations / latencySampleLimit
-	if stride < 1 {
-		return 1
-	}
-
-	return int64(stride)
+	return int64(1 + (iterations-1)/latencySampleLimit)
 }
 
 func reportLatencyQuantiles(b *testing.B, sortedLatencies []int64) {
-	b.Helper()
-
-	if len(sortedLatencies) == 0 {
-		return
-	}
-
 	b.ReportMetric(float64(latencyPercentile(sortedLatencies, 0.50)), "p50_ns")
 	b.ReportMetric(float64(latencyPercentile(sortedLatencies, 0.95)), "p95_ns")
 	b.ReportMetric(float64(latencyPercentile(sortedLatencies, 0.99)), "p99_ns")
 }
 
 func latencyPercentile(sortedLatencies []int64, quantile float64) int64 {
-	if len(sortedLatencies) == 1 {
-		return sortedLatencies[0]
-	}
-
 	index := int(float64(len(sortedLatencies)-1) * quantile)
 	return sortedLatencies[index]
 }

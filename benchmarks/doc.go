@@ -12,11 +12,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Package benchmarks contains release-gate benchmarks for disruptor.go.
+// Package benchmarks measures publication, delivery and latency in disruptor.go.
 //
-// The benchmark matrix covers ring sizes, payload shapes, producer/consumer
-// topologies, wait strategies, batch sizes, channel comparisons, and latency
-// quantiles. The package is intentionally separate from pkg/disruptor so users
-// can inspect performance scenarios without mixing benchmark-only helpers into
-// the public API package.
+// Ring-only scenarios end at publication. End-to-end scenarios include the
+// slowest consumer or graph leaf, and count a published event once even when
+// several handlers consume it. The latency series samples publication through
+// handler entry. Each scenario owns its processors and verifies completion.
 package benchmarks

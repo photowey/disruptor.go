@@ -39,15 +39,51 @@ func TestExpressionEvaluatesPathsComparisonsAndBitwise(t *testing.T) {
 		expression Expression
 		want       bool
 	}{
-		{name: "bool path", expression: `${approved}`, want: true},
-		{name: "comparison", expression: `${risk.score} >= 90`, want: true},
-		{name: "uint comparison", expression: `${limit} == 100`, want: true},
-		{name: "float comparison", expression: `${ratio} > 1.20`, want: true},
-		{name: "string comparison", expression: `${status} == "paid"`, want: true},
-		{name: "nil comparison", expression: `${missing.value} == nil`, want: true},
-		{name: "top-level bitwise true", expression: `${flags} & 1`, want: true},
-		{name: "top-level bitwise false", expression: `${flags} & 2`, want: false},
-		{name: "logical grouping", expression: `${approved} && (${risk.score} > 80)`, want: true},
+		{
+			name:       "bool path",
+			expression: `${approved}`,
+			want:       true,
+		},
+		{
+			name:       "comparison",
+			expression: `${risk.score} >= 90`,
+			want:       true,
+		},
+		{
+			name:       "uint comparison",
+			expression: `${limit} == 100`,
+			want:       true,
+		},
+		{
+			name:       "float comparison",
+			expression: `${ratio} > 1.20`,
+			want:       true,
+		},
+		{
+			name:       "string comparison",
+			expression: `${status} == "paid"`,
+			want:       true,
+		},
+		{
+			name:       "nil comparison",
+			expression: `${missing.value} == nil`,
+			want:       true,
+		},
+		{
+			name:       "top-level bitwise true",
+			expression: `${flags} & 1`,
+			want:       true,
+		},
+		{
+			name:       "top-level bitwise false",
+			expression: `${flags} & 2`,
+			want:       false,
+		},
+		{
+			name:       "logical grouping",
+			expression: `${approved} && (${risk.score} > 80)`,
+			want:       true,
+		},
 	}
 
 	compiler := NewCompiler()
@@ -101,10 +137,26 @@ func TestExpressionComparesLargeIntegersExactly(t *testing.T) {
 		expression Expression
 		want       bool
 	}{
-		{name: "signed greater than signed", expression: `${left} > ${right}`, want: true},
-		{name: "signed not equal signed", expression: `${left} != ${right}`, want: true},
-		{name: "unsigned equals signed", expression: `${unsigned} == ${left}`, want: true},
-		{name: "unsigned greater than signed", expression: `${unsigned} > ${right}`, want: true},
+		{
+			name:       "signed greater than signed",
+			expression: `${left} > ${right}`,
+			want:       true,
+		},
+		{
+			name:       "signed not equal signed",
+			expression: `${left} != ${right}`,
+			want:       true,
+		},
+		{
+			name:       "unsigned equals signed",
+			expression: `${unsigned} == ${left}`,
+			want:       true,
+		},
+		{
+			name:       "unsigned greater than signed",
+			expression: `${unsigned} > ${right}`,
+			want:       true,
+		},
 	}
 
 	compiler := NewCompiler()
@@ -161,32 +213,47 @@ func TestExpressionNumberAdapterConvertsAndCompares(t *testing.T) {
 		{
 			name:       "ordinary value number greater than string",
 			expression: `${amount} > "10.50"`,
-			variables:  testDecimalBag("amount", testDecimalRaw{cents: 1125}),
-			want:       true,
+			variables: testDecimalBag("amount", testDecimalRaw{
+				cents: 1125,
+			}),
+			want: true,
 		},
 		{
 			name:       "string less than value number",
 			expression: `"10.50" < ${amount}`,
-			variables:  testDecimalBag("amount", testDecimalRaw{cents: 1125}),
-			want:       true,
+			variables: testDecimalBag("amount", testDecimalRaw{
+				cents: 1125,
+			}),
+			want: true,
 		},
 		{
 			name:       "value number greater than builtin int",
 			expression: `${amount} > 10`,
-			variables:  testDecimalBag("amount", testDecimalRaw{cents: 1125}),
-			want:       true,
+			variables: testDecimalBag("amount", testDecimalRaw{
+				cents: 1125,
+			}),
+			want: true,
 		},
 		{
 			name:       "typed object reaches number adapter",
 			expression: `${amount} >= "11.25"`,
-			variables:  typedDecimalVariables{path: "amount", value: testDecimalRaw{cents: 1125}},
-			want:       true,
+			variables: typedDecimalVariables{
+				path: "amount",
+				value: testDecimalRaw{
+					cents: 1125,
+				},
+			},
+			want: true,
 		},
 		{
 			name:       "value number equals value number",
 			expression: `${left} == ${right}`,
-			variables:  testDecimalPairBag("left", testDecimalRaw{cents: 1125}, "right", testDecimalRaw{cents: 1125}),
-			want:       true,
+			variables: testDecimalPairBag("left", testDecimalRaw{
+				cents: 1125,
+			}, "right", testDecimalRaw{
+				cents: 1125,
+			}),
+			want: true,
 		},
 	}
 
@@ -220,16 +287,32 @@ func TestExpressionNumberAdapterOrdering(t *testing.T) {
 		{
 			name: "lower order wins",
 			options: []CompilerOption{
-				WithNumberAdapter(orderedNumberAdapter{name: "late", order: 10, result: -1}),
-				WithNumberAdapter(orderedNumberAdapter{name: "early", order: -10, result: 1}),
+				WithNumberAdapter(orderedNumberAdapter{
+					name:   "late",
+					order:  10,
+					result: -1,
+				}),
+				WithNumberAdapter(orderedNumberAdapter{
+					name:   "early",
+					order:  -10,
+					result: 1,
+				}),
 			},
 			want: true,
 		},
 		{
 			name: "equal order keeps registration order",
 			options: []CompilerOption{
-				WithNumberAdapter(orderedNumberAdapter{name: "first", order: 0, result: 1}),
-				WithNumberAdapter(orderedNumberAdapter{name: "second", order: 0, result: -1}),
+				WithNumberAdapter(orderedNumberAdapter{
+					name:   "first",
+					order:  0,
+					result: 1,
+				}),
+				WithNumberAdapter(orderedNumberAdapter{
+					name:   "second",
+					order:  0,
+					result: -1,
+				}),
 			},
 			want: true,
 		},
@@ -261,8 +344,12 @@ func TestExpressionNumberAdapterErrorStopsEvaluation(t *testing.T) {
 	wantErr := errors.New("decimal compare failed")
 	var laterCalls int
 	compiler := NewCompiler(
-		WithNumberAdapter(errorDecimalAdapter{err: wantErr}),
-		WithNumberAdapter(countingNumberAdapter{calls: &laterCalls}),
+		WithNumberAdapter(errorDecimalAdapter{
+			err: wantErr,
+		}),
+		WithNumberAdapter(countingNumberAdapter{
+			calls: &laterCalls,
+		}),
 	)
 	expression, err := compiler.Compile(`${amount} > "10.50"`)
 	if err != nil {
@@ -270,7 +357,9 @@ func TestExpressionNumberAdapterErrorStopsEvaluation(t *testing.T) {
 	}
 
 	_, err = expression.EvaluateBool(Request{
-		Variables: testDecimalBag("amount", testDecimalRaw{cents: 1125}),
+		Variables: testDecimalBag("amount", testDecimalRaw{
+			cents: 1125,
+		}),
 	})
 	if !errors.Is(err, wantErr) {
 		t.Fatalf("evaluate error = %v, want %v", err, wantErr)
@@ -289,7 +378,9 @@ func TestExpressionNumberAdapterBoolConversionIsFinalOnly(t *testing.T) {
 		t.Fatalf("compile final: %v", err)
 	}
 	got, err := finalExpression.EvaluateBool(Request{
-		Variables: testDecimalBag("amount", testDecimalRaw{cents: 1}),
+		Variables: testDecimalBag("amount", testDecimalRaw{
+			cents: 1,
+		}),
 	})
 	if err != nil {
 		t.Fatalf("evaluate final: %v", err)
@@ -304,7 +395,9 @@ func TestExpressionNumberAdapterBoolConversionIsFinalOnly(t *testing.T) {
 			t.Fatalf("compile intermediate %s: %v", expressionText, err)
 		}
 		_, err = expression.EvaluateBool(Request{
-			Variables: testDecimalBag("amount", testDecimalRaw{cents: 1}),
+			Variables: testDecimalBag("amount", testDecimalRaw{
+				cents: 1,
+			}),
 		})
 		if err == nil {
 			t.Fatalf("evaluate %s error is nil, want logical bool error", expressionText)
@@ -585,14 +678,18 @@ func testDecimalFromValue(value Value) (testDecimalNumber, bool) {
 			return testDecimalNumber{}, false
 		}
 
-		return testDecimalNumber{cents: integer * 100}, true
+		return testDecimalNumber{
+			cents: integer * 100,
+		}, true
 	case ValueUint:
 		unsigned := expressionUint(value)
 		if unsigned > uint64(math.MaxInt64/100) {
 			return testDecimalNumber{}, false
 		}
 
-		return testDecimalNumber{cents: int64(unsigned) * 100}, true
+		return testDecimalNumber{
+			cents: int64(unsigned) * 100,
+		}, true
 	default:
 		return testDecimalNumber{}, false
 	}
@@ -606,7 +703,9 @@ func parseTestDecimal(raw string) (testDecimalNumber, error) {
 			return testDecimalNumber{}, err
 		}
 
-		return testDecimalNumber{cents: value * 100}, nil
+		return testDecimalNumber{
+			cents: value * 100,
+		}, nil
 	}
 	if len(fraction) != 2 {
 		return testDecimalNumber{}, strconv.ErrSyntax
@@ -620,7 +719,9 @@ func parseTestDecimal(raw string) (testDecimalNumber, error) {
 		return testDecimalNumber{}, err
 	}
 
-	return testDecimalNumber{cents: wholeValue*100 + fractionValue}, nil
+	return testDecimalNumber{
+		cents: wholeValue*100 + fractionValue,
+	}, nil
 }
 
 func compareTestDecimal(left testDecimalNumber, right testDecimalNumber) int {

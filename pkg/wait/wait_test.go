@@ -243,7 +243,9 @@ func newTestRingBufferWithOptions(
 	t.Helper()
 
 	rb, err := ringbuffer.New(
-		event.FactoryFunc[waitEvent](func() waitEvent { return waitEvent{} }),
+		event.FactoryFunc[waitEvent](func() waitEvent {
+			return waitEvent{}
+		}),
 		size,
 		opts...,
 	)

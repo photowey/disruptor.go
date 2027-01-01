@@ -12,15 +12,39 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-package benchmarks
+package benchmarks_test
 
-import "fmt"
+import (
+	"context"
+	"fmt"
+
+	"github.com/photowey/disruptor.go/pkg/event"
+	"github.com/photowey/disruptor.go/pkg/ringbuffer"
+)
 
 func Example() {
-	fmt.Println(benchmarkRingSizes())
-	fmt.Println(benchmarkBatchSizes())
+	ctx := context.Background()
+	ring, err := ringbuffer.New(event.FactoryFunc[int64](func() int64 {
+		return 0
+	}), 1024)
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
 
+	// One iteration of the batch_4 benchmark publishes four consecutive slots.
+	const batchSize = 4
+	hi, err := ring.NextN(ctx, batchSize)
+	if err != nil {
+		fmt.Println(err)
+		return
+	}
+	lo := hi - batchSize + 1
+	for seq := lo; seq <= hi; seq++ {
+		*ring.Get(seq) = seq
+	}
+	ring.PublishRange(lo, hi)
+	fmt.Println("last published sequence:", ring.NewBarrier().Cursor())
 	// Output:
-	// [1024 65536 1048576]
-	// [1 4 16 64 256]
+	// last published sequence: 3
 }

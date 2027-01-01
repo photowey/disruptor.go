@@ -29,7 +29,9 @@ func TestRingBufferReportsPublishMetricWhenSinkConfigured(t *testing.T) {
 	publishMetrics := make(chan metrics.PublishMetric, 1)
 
 	rb, err := ringbuffer.New(
-		event.FactoryFunc[longEvent](func() longEvent { return longEvent{} }),
+		event.FactoryFunc[longEvent](func() longEvent {
+			return longEvent{}
+		}),
 		4,
 		ringbuffer.WithMetricsSink(metrics.SinkFunc{
 			Publish: func(metric metrics.PublishMetric) {
@@ -102,10 +104,18 @@ func TestMetricsSinkFuncSupportsOptionalCallbacks(t *testing.T) {
 		},
 	}
 
-	sink.OnBatchStart(metrics.BatchMetric{BatchSize: 2})
-	sink.OnEventHandled(metrics.EventMetric{Sequence: 3})
-	sink.OnWait(metrics.WaitMetric{RequestedSequence: 5})
-	sink.OnProcessorState(metrics.ProcessorMetric{State: "running"})
+	sink.OnBatchStart(metrics.BatchMetric{
+		BatchSize: 2,
+	})
+	sink.OnEventHandled(metrics.EventMetric{
+		Sequence: 3,
+	})
+	sink.OnWait(metrics.WaitMetric{
+		RequestedSequence: 5,
+	})
+	sink.OnProcessorState(metrics.ProcessorMetric{
+		State: "running",
+	})
 	sink.OnPublish(metrics.PublishMetric{})
 }
 
@@ -122,7 +132,9 @@ func TestNoopMetricsSinkImplementsMetricsSink(t *testing.T) {
 func TestBatchEventProcessorReportsEventHandledMetric(t *testing.T) {
 	events := make(chan metrics.EventMetric, 1)
 	rb, err := ringbuffer.New(
-		event.FactoryFunc[longEvent](func() longEvent { return longEvent{} }),
+		event.FactoryFunc[longEvent](func() longEvent {
+			return longEvent{}
+		}),
 		4,
 		ringbuffer.WithMetricsSink(metrics.SinkFunc{
 			EventHandled: func(metric metrics.EventMetric) {
@@ -167,7 +179,9 @@ func TestBatchEventProcessorReportsEventHandledMetric(t *testing.T) {
 func TestBatchEventProcessorReportsBatchStartMetric(t *testing.T) {
 	batches := make(chan metrics.BatchMetric, 1)
 	rb, err := ringbuffer.New(
-		event.FactoryFunc[longEvent](func() longEvent { return longEvent{} }),
+		event.FactoryFunc[longEvent](func() longEvent {
+			return longEvent{}
+		}),
 		4,
 		ringbuffer.WithMetricsSink(metrics.SinkFunc{
 			BatchStart: func(metric metrics.BatchMetric) {
@@ -221,7 +235,9 @@ func TestBatchEventProcessorReportsBatchStartMetric(t *testing.T) {
 func TestBatchEventProcessorReportsProcessorStateMetrics(t *testing.T) {
 	states := make(chan metrics.ProcessorMetric, 2)
 	rb, err := ringbuffer.New(
-		event.FactoryFunc[longEvent](func() longEvent { return longEvent{} }),
+		event.FactoryFunc[longEvent](func() longEvent {
+			return longEvent{}
+		}),
 		4,
 		ringbuffer.WithMetricsSink(metrics.SinkFunc{
 			ProcessorState: func(metric metrics.ProcessorMetric) {
@@ -261,7 +277,9 @@ func TestBatchEventProcessorReportsProcessorStateMetrics(t *testing.T) {
 func TestBarrierReportsWaitMetric(t *testing.T) {
 	waits := make(chan metrics.WaitMetric, 8)
 	rb, err := ringbuffer.New(
-		event.FactoryFunc[longEvent](func() longEvent { return longEvent{} }),
+		event.FactoryFunc[longEvent](func() longEvent {
+			return longEvent{}
+		}),
 		4,
 		ringbuffer.WithMetricsSink(metrics.SinkFunc{
 			Wait: func(metric metrics.WaitMetric) {
@@ -340,7 +358,9 @@ func newTestRingBuffer(t *testing.T, size int) *ringbuffer.RingBuffer[longEvent]
 	t.Helper()
 
 	rb, err := ringbuffer.New(
-		event.FactoryFunc[longEvent](func() longEvent { return longEvent{} }),
+		event.FactoryFunc[longEvent](func() longEvent {
+			return longEvent{}
+		}),
 		size,
 	)
 	if err != nil {

@@ -22,70 +22,43 @@ import (
 	"github.com/photowey/disruptor.go/pkg/event"
 )
 
-type exampleEvent struct {
-	Value int64
-}
-
-type exampleEventFactory struct{}
-
-func (exampleEventFactory) NewEvent() exampleEvent {
-	return exampleEvent{}
-}
-
-type exampleEventHandler struct {
-	done chan<- int64
-}
-
-func (h exampleEventHandler) OnEvent(
-	request event.Request[exampleEvent],
-) error {
-	h.done <- request.Event.Value
-	return nil
-}
-
-type exampleEventTranslator struct {
-	value int64
-}
-
-func (t exampleEventTranslator) Translate(
-	request event.TranslateRequest[exampleEvent],
-) {
-	request.Event.Value = t.value
-}
-
 func ExampleDisruptor() {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	d, err := disruptor.New(exampleEventFactory{}, 1024)
+	factory := event.FactoryFunc[int](func() int {
+		return 0
+	})
+	d, err := disruptor.New(factory, 8)
 	if err != nil {
 		panic(err)
 	}
 
-	done := make(chan int64, 1)
-	_, err = d.HandleEventsWith(exampleEventHandler{done: done})
-	if err != nil {
+	handled := make(chan int, 1)
+	consumer := event.HandlerFunc[int](func(request event.Request[int]) error {
+		// Copy the value before the producer can reuse the slot.
+		handled <- *request.Event
+		return nil
+	})
+	if _, err := d.HandleEventsWith(consumer); err != nil {
 		panic(err)
 	}
 	if err := d.Start(ctx); err != nil {
 		panic(err)
 	}
 
-	err = d.RingBuffer().PublishEvent(
-		ctx,
-		exampleEventTranslator{value: 42},
-	)
-	if err != nil {
+	write := event.TranslatorFunc[int](func(request event.TranslateRequest[int]) {
+		*request.Event = 42
+	})
+	if err := d.RingBuffer().PublishEvent(ctx, write); err != nil {
 		panic(err)
 	}
-
-	fmt.Println(<-done)
+	fmt.Println(<-handled)
 
 	d.Stop()
 	if err := d.Wait(); err != nil {
 		panic(err)
 	}
-
 	// Output:
 	// 42
 }

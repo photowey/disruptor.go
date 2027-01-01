@@ -12,12 +12,15 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Package runtimevars contains runtime graph variable storage and lookup helpers.
+// Package runtimevars stores and resolves event-scoped variables for runtime
+// graph handlers and expressions.
 //
-// Runtime variables are event-scoped. Disruptor runtime graph processors reset
-// the concrete context before each event, so handlers should treat
-// event.Request.Runtime as valid only for the current callback.
+// [Context.Lookup] reads the local [Bag]. [Context.Variables] exposes a merged
+// [View] that tries the bag, provider, and event resolver in that order.
+// [TypedVariables] and [TypedResolver] let evaluators read scalar values without
+// boxing them as any.
 //
-// TypedVariables and TypedResolver are optional low-allocation extensions used
-// by expression evaluation to avoid boxing scalar runtime values as any.
+// Runtime processors call [Context.Reset] before each event. A handler may
+// use the context and its views only during the current callback. [Bag] supports
+// concurrent access. Reset requires exclusive ownership of the context.
 package runtimevars

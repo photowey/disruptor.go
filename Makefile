@@ -1,104 +1,129 @@
-SHELL := /bin/sh
-
+SHELL := /bin/bash
+.SHELLFLAGS := -eo pipefail -c
 .DEFAULT_GOAL := help
 
 GO ?= go
-GIT ?= git
-GOFMT ?= gofmt
+UV ?= uv
 GOLANGCI_LINT ?= golangci-lint
 BENCHSTAT ?= benchstat
-
 COVERPROFILE ?= .tmp/coverage.out
 BENCH_OUTPUT ?= bench.txt
+BENCH_BASELINE ?=
 BENCH ?= .
 BENCHTIME ?= 100ms
 BENCHCOUNT ?= 10
 BENCHCPU ?= 1,2,4,8
 LINT_TIMEOUT ?= 10m
 
-.PHONY: help
+# Resolve tooling separately so library consumers keep the root Go version.
+export GO
+LAYOUT = $(shell GOWORK=off $(GO) -C tools list -m -f '{{.Dir}}' github.com/longxi-go/golayout)
+LANGUAGE = go$(shell awk '/^go / {print $$2}' go.mod)
+
+.PHONY: help setup format fmt check-format fmt-check license-headers check-license-headers
+.PHONY: verify-mod tidy-check tidy mod-download check ci compatibility test race vet lint
+.PHONY: examples bench-smoke docs-setup docs-serve docs-build clean
+
 help:
-	@printf '%s\n' 'Disruptor.go development targets:'
-	@printf '%s\n' '  make ci             run local release-readiness checks'
-	@printf '%s\n' '  make test           run tests with shuffle and coverage'
-	@printf '%s\n' '  make race           run race tests'
-	@printf '%s\n' '  make vet            run go vet'
-	@printf '%s\n' '  make lint           run golangci-lint'
-	@printf '%s\n' '  make fmt            format Go packages'
-	@printf '%s\n' '  make fmt-check      verify gofmt output'
-	@printf '%s\n' '  make examples       run executable examples'
-	@printf '%s\n' '  make bench-smoke    run the CI benchmark smoke test'
-	@printf '%s\n' '  make bench          run the local benchmark suite'
-	@printf '%s\n' '  make bench-release  run CPU-matrix benchmarks and benchstat'
-	@printf '%s\n' '  make clean          remove generated local artifacts'
+	@printf '%s\n' 'Usage: make <target>' '' \
+	  '  setup                       Resolve the pinned Go formatter' \
+	  '  format / check-format       Apply or verify Go layout' \
+	  '  license-headers             Refresh notices from codequality/HEADER' \
+	  '  verify-mod / tidy           Check or update module files' \
+	  '  test / race / vet / lint    Run individual checks' \
+	  '  check / ci                  Check code and smoke-test benchmarks' \
+	  '  examples                    Run executable examples' \
+	  '  bench-smoke / bench         Exercise all groups or measure BENCH' \
+	  '  bench-release               Save a CPU matrix and optionally compare BENCH_BASELINE' \
+	  '  docs-setup / docs-serve / docs-build  Manage the bilingual manual'
 
-.PHONY: ci
-ci: tidy-check fmt-check test race vet lint bench-smoke
+.PHONY: download-tools
+download-tools:
+	GOWORK=off $(GO) -C tools mod download
 
-.PHONY: mod-download
+setup: download-tools
+	GOWORK=off bash "$(LAYOUT)/scripts/format.sh" setup . tools $(LANGUAGE)
+
+format check-format: setup
+	GOWORK=off bash "$(LAYOUT)/scripts/format.sh" $(if $(filter check-format,$@),check,write) . tools $(LANGUAGE)
+
+license-headers check-license-headers: setup
+	GOWORK=off bash "$(LAYOUT)/scripts/license_headers.sh" $(if $(filter check-license-headers,$@),check,write) . tools
+
+fmt: format
+fmt-check: check-format
+
 mod-download:
-	$(GO) mod download
+	GOWORK=off $(GO) mod download
 
-.PHONY: tidy
 tidy:
-	$(GO) mod tidy
+	GOWORK=off $(GO) mod tidy
+	GOWORK=off $(GO) -C tools mod tidy
 
-.PHONY: tidy-check
-tidy-check:
-	$(GO) mod tidy
-	$(GIT) diff --exit-code -- go.mod go.sum
+verify-mod:
+	GOWORK=off $(GO) mod tidy -diff
+	GOWORK=off $(GO) -C tools mod tidy -diff
 
-.PHONY: fmt
-fmt:
-	$(GO) fmt ./...
+tidy-check: verify-mod
 
-.PHONY: fmt-check
-fmt-check:
-	@files="$$($(GOFMT) -l .)"; \
-	if [ -n "$$files" ]; then \
-		printf '%s\n' 'The following Go files are not formatted:'; \
-		printf '%s\n' "$$files"; \
-		exit 1; \
-	fi
+compatibility:
+	GOWORK=off $(GO) mod tidy -diff
+	GOWORK=off $(GO) vet ./...
+	GOWORK=off $(GO) test -shuffle=on ./...
 
-.PHONY: test
+check: verify-mod check-license-headers check-format vet test race lint bench-smoke
+ci: check
+
 test:
-	mkdir -p .tmp
+	mkdir -p $(dir $(COVERPROFILE))
 	$(GO) test -shuffle=on -coverprofile=$(COVERPROFILE) ./...
 
 .PHONY: coverage
 coverage: test
 	$(GO) tool cover -func=$(COVERPROFILE)
 
-.PHONY: race
 race:
 	$(GO) test -race -shuffle=on ./...
 
-.PHONY: vet
 vet:
 	$(GO) vet ./...
 
-.PHONY: lint
 lint:
 	$(GOLANGCI_LINT) run --timeout=$(LINT_TIMEOUT)
 
-.PHONY: examples
 examples:
 	$(GO) test ./examples/...
 
-.PHONY: bench-smoke
 bench-smoke:
-	$(GO) test -run '^$$' -bench='Benchmark(RingBufferMatrix|RuntimeGraphRoutingParallel)' -benchmem -benchtime=100ms -count=1 ./benchmarks
+	$(GO) test -run '^$$' -bench=. -benchmem -benchtime=100x -count=1 ./...
 
-.PHONY: bench
+BENCH_FLAGS = -run '^$$' -bench='$(BENCH)' -benchmem -benchtime=$(BENCHTIME) -count=$(BENCHCOUNT)
+
+.PHONY: bench bench-release
 bench:
-	$(GO) test -run '^$$' -bench=$(BENCH) -benchmem -benchtime=$(BENCHTIME) -count=$(BENCHCOUNT) ./...
+	$(GO) test $(BENCH_FLAGS) ./...
 
-.PHONY: bench-release
 bench-release:
-	$(GO) test -run '^$$' -bench=$(BENCH) -benchmem -benchtime=$(BENCHTIME) -count=$(BENCHCOUNT) -cpu=$(BENCHCPU) ./... | tee $(BENCH_OUTPUT)
-	$(BENCHSTAT) benchmarks/baseline/baseline.txt $(BENCH_OUTPUT)
+ifneq ($(strip $(BENCH_BASELINE)),)
+	@if [[ ! -f "$(BENCH_BASELINE)" || "$(BENCH_BASELINE)" -ef "$(BENCH_OUTPUT)" ]]; then \
+	  echo "BENCH_BASELINE must be an existing file distinct from BENCH_OUTPUT" >&2; exit 1; \
+	fi
+endif
+	$(GO) test $(BENCH_FLAGS) -cpu=$(BENCHCPU) ./... | tee "$(BENCH_OUTPUT)"
+ifneq ($(strip $(BENCH_BASELINE)),)
+	$(BENCHSTAT) "$(BENCH_BASELINE)" "$(BENCH_OUTPUT)"
+endif
 
-.PHONY: clean
+docs-setup:
+	$(UV) sync --locked --directory docs/design
+
+docs-serve: docs-setup
+	$(UV) run --locked --directory docs/design mkdocs serve
+
+docs-build: docs-setup
+	$(UV) run --locked --directory docs/design mkdocs build --strict
+	$(UV) run --locked --directory docs/design python -m unittest discover -s tests -v
+
 clean:
-	rm -rf coverage.out coverage.html *.test bench.txt
+	rm -f "$(COVERPROFILE)" coverage.out coverage.html *.test bench.txt
+	rm -rf docs/design/site

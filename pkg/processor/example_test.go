@@ -16,6 +16,7 @@ package processor_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/photowey/disruptor.go/pkg/event"
@@ -23,71 +24,56 @@ import (
 	"github.com/photowey/disruptor.go/pkg/ringbuffer"
 )
 
-type processorEvent struct {
-	Value int64
-}
-
-type processorFactory struct{}
-
-func (processorFactory) NewEvent() processorEvent {
-	return processorEvent{}
-}
-
-type processorTranslator struct {
-	Value int64
-}
-
-func (t processorTranslator) Translate(
-	request event.TranslateRequest[processorEvent],
-) {
-	request.Event.Value = t.Value
-}
-
-type processorHandler struct {
-	done chan<- int64
-}
-
-func (h processorHandler) OnEvent(
-	request event.Request[processorEvent],
-) error {
-	h.done <- request.Event.Value
-
-	return nil
-}
-
 func ExampleNewBatchEventProcessor() {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
-	rb, err := ringbuffer.New(processorFactory{}, 8)
+	ring, err := ringbuffer.New(event.FactoryFunc[int](func() int {
+		return 0
+	}), 8)
 	if err != nil {
 		panic(err)
 	}
 
-	done := make(chan int64, 1)
-	eventProcessor, err := processor.NewBatchEventProcessor(
-		rb,
-		rb.NewBarrier(),
-		processorHandler{done: done},
+	retry, err := event.NewRetryExceptionHandler[int](1, event.ExceptionActionHalt)
+	if err != nil {
+		panic(err)
+	}
+	handled := make(chan int, 1)
+	attempts := 0
+	handler := event.HandlerFunc[int](func(request event.Request[int]) error {
+		attempts++
+		if attempts == 1 {
+			return errors.New("temporary failure")
+		}
+		handled <- *request.Event
+		return nil
+	})
+	consumer, err := processor.NewBatchEventProcessor(
+		ring,
+		ring.NewBarrier(),
+		handler,
+		processor.WithExceptionHandler[int](retry),
 	)
 	if err != nil {
 		panic(err)
 	}
-	if err := eventProcessor.Start(ctx); err != nil {
+	if err := consumer.Start(ctx); err != nil {
 		panic(err)
 	}
 
-	if err := rb.PublishEvent(ctx, processorTranslator{Value: 42}); err != nil {
+	write := event.TranslatorFunc[int](func(request event.TranslateRequest[int]) {
+		*request.Event = 42
+	})
+	if err := ring.PublishEvent(ctx, write); err != nil {
 		panic(err)
 	}
-
-	fmt.Println(<-done)
-
-	eventProcessor.Stop()
-	if err := eventProcessor.Wait(); err != nil {
+	value := <-handled
+	consumer.Stop()
+	if err := consumer.Wait(); err != nil {
 		panic(err)
 	}
-
+	fmt.Printf("value=%d attempts=%d sequence=%d\n", value, attempts, consumer.Sequence().Value())
 	// Output:
-	// 42
+	// value=42 attempts=2 sequence=0
 }

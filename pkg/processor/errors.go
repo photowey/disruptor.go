@@ -16,7 +16,5 @@ package processor
 
 import "errors"
 
-var (
-	// ErrClosed reports that a processor has already been started or stopped.
-	ErrClosed = errors.New("processor: closed")
-)
+// ErrClosed reports that a processor has already been started or stopped.
+var ErrClosed = errors.New("processor: closed")

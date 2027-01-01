@@ -15,6 +15,7 @@
 package benchmarks
 
 import (
+	"cmp"
 	"strconv"
 	"strings"
 	"testing"
@@ -24,7 +25,9 @@ import (
 )
 
 func BenchmarkExpressionNumberAdapterComparison(b *testing.B) {
-	amount := benchDecimalRaw{cents: 1125}
+	amount := benchDecimalRaw{
+		cents: 1125,
+	}
 	compiler := expression.NewCompiler(
 		expression.WithNumberAdapter(benchDecimalAdapter{}),
 	)
@@ -33,11 +36,12 @@ func BenchmarkExpressionNumberAdapterComparison(b *testing.B) {
 		b.Fatalf("compile: %v", err)
 	}
 	request := expression.Request{
-		Variables: benchDecimalVariables{amount: &amount},
+		Variables: benchDecimalVariables{
+			amount: &amount,
+		},
 	}
 
 	b.ReportAllocs()
-	b.ResetTimer()
 	for b.Loop() {
 		got, err := compiled.EvaluateBool(request)
 		if err != nil {
@@ -115,7 +119,7 @@ func (benchDecimalAdapter) CompareNumber(
 		return 0, false, nil
 	}
 
-	return compareBenchDecimal(left, right), true, nil
+	return cmp.Compare(left.cents, right.cents), true, nil
 }
 
 func (benchDecimalAdapter) ConvertNumberToBool(
@@ -164,7 +168,9 @@ func parseBenchDecimal(raw string) (benchDecimalNumber, error) {
 			return benchDecimalNumber{}, err
 		}
 
-		return benchDecimalNumber{cents: value * 100}, nil
+		return benchDecimalNumber{
+			cents: value * 100,
+		}, nil
 	}
 	if len(fraction) != 2 {
 		return benchDecimalNumber{}, strconv.ErrSyntax
@@ -178,16 +184,7 @@ func parseBenchDecimal(raw string) (benchDecimalNumber, error) {
 		return benchDecimalNumber{}, err
 	}
 
-	return benchDecimalNumber{cents: wholeValue*100 + fractionValue}, nil
-}
-
-func compareBenchDecimal(left benchDecimalNumber, right benchDecimalNumber) int {
-	switch {
-	case left.cents < right.cents:
-		return -1
-	case left.cents > right.cents:
-		return 1
-	default:
-		return 0
-	}
+	return benchDecimalNumber{
+		cents: wholeValue*100 + fractionValue,
+	}, nil
 }

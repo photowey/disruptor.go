@@ -17,6 +17,7 @@ package main
 import (
 	"context"
 	"fmt"
+
 	"github.com/photowey/disruptor.go/pkg/event"
 
 	"github.com/photowey/disruptor.go/pkg/disruptor"
@@ -62,7 +63,9 @@ func main() {
 	}
 
 	done := make(chan int64, 1)
-	_, err = d.HandleEventsWith(valueHandler{done: done})
+	_, err = d.HandleEventsWith(valueHandler{
+		done: done,
+	})
 	if err != nil {
 		panic(err)
 	}
@@ -70,7 +73,9 @@ func main() {
 		panic(err)
 	}
 
-	err = d.RingBuffer().PublishEvent(ctx, valueTranslator{value: 42})
+	err = d.RingBuffer().PublishEvent(ctx, valueTranslator{
+		value: 42,
+	})
 	if err != nil {
 		panic(err)
 	}

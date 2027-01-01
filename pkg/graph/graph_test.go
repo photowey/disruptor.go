@@ -134,9 +134,18 @@ func TestGraphEdgeAllowsExplicitTerminalEdges(t *testing.T) {
 	}
 
 	wantEdges := []EdgeSnapshot{
-		{From: StartNode, To: "A"},
-		{From: "A", To: "B"},
-		{From: "B", To: EndNode},
+		{
+			From: StartNode,
+			To:   "A",
+		},
+		{
+			From: "A",
+			To:   "B",
+		},
+		{
+			From: "B",
+			To:   EndNode,
+		},
 	}
 	if len(snapshot.Edges) != len(wantEdges) {
 		t.Fatalf("edge count = %d, want %d: %+v", len(snapshot.Edges), len(wantEdges), snapshot.Edges)
@@ -163,14 +172,46 @@ func TestGraphEdgeRejectsInvalidTerminalEdges(t *testing.T) {
 		from string
 		to   string
 	}{
-		{name: "start to end", from: StartNode, to: EndNode},
-		{name: "start to start", from: StartNode, to: StartNode},
-		{name: "end to end", from: EndNode, to: EndNode},
-		{name: "real to start", from: "A", to: StartNode},
-		{name: "end to real", from: EndNode, to: "A"},
-		{name: "end to start", from: EndNode, to: StartNode},
-		{name: "start to missing", from: StartNode, to: "missing"},
-		{name: "missing to end", from: "missing", to: EndNode},
+		{
+			name: "start to end",
+			from: StartNode,
+			to:   EndNode,
+		},
+		{
+			name: "start to start",
+			from: StartNode,
+			to:   StartNode,
+		},
+		{
+			name: "end to end",
+			from: EndNode,
+			to:   EndNode,
+		},
+		{
+			name: "real to start",
+			from: "A",
+			to:   StartNode,
+		},
+		{
+			name: "end to real",
+			from: EndNode,
+			to:   "A",
+		},
+		{
+			name: "end to start",
+			from: EndNode,
+			to:   StartNode,
+		},
+		{
+			name: "start to missing",
+			from: StartNode,
+			to:   "missing",
+		},
+		{
+			name: "missing to end",
+			from: "missing",
+			to:   EndNode,
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -201,10 +242,22 @@ func TestGraphJoinExpandsEdges(t *testing.T) {
 
 	got := realGraphEdges(graph.Snapshot().Edges)
 	want := []EdgeSnapshot{
-		{From: "A", To: "C"},
-		{From: "A", To: "D"},
-		{From: "B", To: "C"},
-		{From: "B", To: "D"},
+		{
+			From: "A",
+			To:   "C",
+		},
+		{
+			From: "A",
+			To:   "D",
+		},
+		{
+			From: "B",
+			To:   "C",
+		},
+		{
+			From: "B",
+			To:   "D",
+		},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("edge count = %d, want %d: %+v", len(got), len(want), got)
@@ -339,9 +392,18 @@ func TestGraphSnapshotIncludesVirtualTerminals(t *testing.T) {
 	}
 
 	wantEdges := []EdgeSnapshot{
-		{From: StartNode, To: "A"},
-		{From: "A", To: "B"},
-		{From: "B", To: EndNode},
+		{
+			From: StartNode,
+			To:   "A",
+		},
+		{
+			From: "A",
+			To:   "B",
+		},
+		{
+			From: "B",
+			To:   EndNode,
+		},
 	}
 	if len(snapshot.Edges) != len(wantEdges) {
 		t.Fatalf("edge count = %d, want %d: %+v", len(snapshot.Edges), len(wantEdges), snapshot.Edges)

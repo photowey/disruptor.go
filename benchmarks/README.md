@@ -1,76 +1,54 @@
-# Benchmarks
+# Disruptor benchmarks
 
-Benchmarks are part of release readiness for this repository.
+[English](README.md) | [简体中文](README.zh_CN.md)
 
-Run the full local benchmark suite:
+Run from the [module root](../README.md). The first command checks all scenarios,
+including the package-level sequencer, ring buffer and variable lookup benchmarks.
+The second measures only end-to-end delivery and latency. Run the
+[batch example](example_test.go) with `go test ./benchmarks`.
 
-```bash
-go test -run '^$' -bench=. -benchmem -benchtime=100ms -count=10 ./...
+```sh
+make bench-smoke
+go test -run '^$' -bench='^BenchmarkE2E' -benchmem -benchtime=1s -count=10 ./benchmarks
 ```
 
-Run only end-to-end, topology, and comparison groups:
+## What one operation measures
 
-```bash
-go test -run '^$' -bench=BenchmarkE2E -benchmem -count=10 ./benchmarks
-go test -run '^$' -bench=BenchmarkE2EDisruptorParallelProducers -benchmem -count=10 ./benchmarks
-go test -run '^$' -bench=BenchmarkChannelComparison -benchmem -count=10 ./benchmarks
-go test -run '^$' -bench=BenchmarkGraphTopology -benchmem -count=10 ./benchmarks
-go test -run '^$' -bench=BenchmarkRuntimeGraphRouting -benchmem -count=10 ./benchmarks
-go test -run '^$' -bench=BenchmarkRuntimeGraphRoutingParallel -benchmem -count=10 ./benchmarks
-go test -run '^$' -bench=BenchmarkExpressionNumberAdapterComparison -benchmem -count=10 ./benchmarks
-go test -run '^$' -bench=BenchmarkE2ELatencyQuantiles -benchmem -count=10 ./benchmarks
-```
-
-Recommended release comparison:
-
-```bash
-go test -run '^$' -bench=. -benchmem -benchtime=100ms -count=10 -cpu=1,2,4,8 ./... | tee /tmp/disruptor-new.txt
-benchstat benchmarks/baseline/baseline.txt /tmp/disruptor-new.txt
-```
-
-The checked-in baseline lives in `benchmarks/baseline/baseline.txt`.
-Regenerate it only after an intentional release-gate run on the target machine.
-
-Benchmark matrix:
-
-| Axis | Current groups |
+| Benchmark | Timed work |
 | --- | --- |
-| Ring size | `1024`, `65536`, `1048576` in `BenchmarkRingBufferMatrix`; `65536` in end-to-end and channel comparisons |
-| Topology | `1/1`, `1/N`, `M/1`, `M/N`, graph single-node, graph pipeline, graph fan-in, graph diamond, runtime graph single-path, runtime graph expression branch, runtime graph active join, and runtime graph parallel workers |
-| Wait strategy | blocking and busy-spin |
-| Claim batch size | `1`, `4`, `16`, `64`, `256` |
-| Queue comparison | unbuffered channel, buffered channel, pointer channel, spin channel, `sync.Cond` ring |
-| CPU matrix | run release gate with `-cpu=1,2,4,8` |
+| `BenchmarkRingBufferMatrix` | Claim, write and publish one small value, padded value or preallocated pointer in a 1024, 65536 or 1048576-slot ring. |
+| `BenchmarkRingBufferBatchSizes` | Claim and publish **one batch** of 1, 4, 16, 64 or 256 events. Divide `ns/op` by batch size for cost per event. |
+| `BenchmarkRingBufferParallelProducers` | Concurrent claims and publication without consumers. |
+| `BenchmarkE2EDisruptor`, `BenchmarkE2EDisruptorParallelProducers` | One producer or Go benchmark workers publish to one or four consumers with blocking or busy-spin waits. |
+| `BenchmarkGraphTopology` | Deliver through a single node, pipeline, fan-in or diamond and wait for every leaf. |
+| `BenchmarkRuntimeGraphRouting`, `BenchmarkRuntimeGraphRoutingParallel` | Complete a single path, expression branch or active join inline, or run parallel branches with two workers. |
+| `BenchmarkChannelComparison` | Transfer a value or allocated pointer through a channel, or a value through a `sync.Cond` queue. The spin case retries full sends. |
+| `BenchmarkE2ELatencyQuantiles` | Sample publication to handler entry at a fixed stride across the run, up to 4096 samples. |
+| `BenchmarkExpressionNumberAdapterComparison` | Evaluate a compiled comparison using a custom decimal adapter. |
 
-Runtime graph allocation gates:
+The end-to-end and graph rings hold 65536 events. Their `ns/op` and `events/s`
+use the same interval, from publication work through the final completed sequence.
+Fan-out counts each published event once. Channel and queue timing includes
+the final receive. After timing, the suite checks delivery counts and payload
+sums for each consumer and graph node, including inactive branches.
 
-- `BenchmarkRuntimeGraphRouting/single_path`,
-  `BenchmarkRuntimeGraphRouting/active_join`, and the default
-  `BenchmarkRuntimeGraphRouting/expression_branch` are expected to stay at
-  `0 B/op` and `0 allocs/op`.
-- Expression routes remain tracked separately because custom providers,
-  converters, or resolvers can have a different allocation profile.
-- `BenchmarkExpressionNumberAdapterComparison` tracks the fake decimal adapter
-  comparison path separately from default runtime graph allocation gates.
-- `BenchmarkRuntimeGraphRoutingParallel` tracks the explicit worker-backed
-  RuntimeGraph path separately. Cross-goroutine scheduling has real costs, so
-  compare it against its own baseline instead of the default inline allocation
-  gate.
+Latency adds `p50_ns`, `p95_ns` and `p99_ns`. Only sampled events read the clock.
+Track the inline runtime routes against the steady-state target of `0 B/op` and
+`0 allocs/op`. Compare worker-backed routing and the custom adapter separately.
 
-External pool benchmark notes:
+## Release comparison
 
-- `BenchmarkRuntimeGraphRoutingParallel` covers the RuntimeGraph path that
-  dispatches selected node handlers through a bounded pool.
-- `examples/runtime_graph_executor` mirrors that caller-owned pool path, so
-  example output and benchmark expectations stay aligned.
-- Use `benchstat`; a single benchmark run is only a smoke check.
+Run the first command on the reference revision and the second on the candidate.
+Use the same machine, Go version and measurement rules. `make bench-release`
+collects ten 100 ms samples for each of 1, 2, 4 and 8 CPUs. Setting
+`BENCH_BASELINE` also runs `benchstat` on the two files.
 
-`BenchmarkE2ELatencyQuantiles` reports sampled publish-to-handle `p50_ns`,
-`p95_ns`, and `p99_ns` for blocking and busy-spin wait strategies. Treat these
-tail-latency metrics as release gates alongside `ns/op`, `B/op`, `allocs/op`,
-and `events/s`.
+```sh
+make bench-release BENCH_OUTPUT=/tmp/disruptor-old.txt
+make bench-release BENCH_OUTPUT=/tmp/disruptor-new.txt BENCH_BASELINE=/tmp/disruptor-old.txt
+```
 
-Use channel benchmarks as context, not as a claim that one primitive replaces
-the other. Channels remain the default Go tool for ordinary ownership transfer.
-Disruptor is intended for measured high-throughput, low-allocation, fan-out, and
-controlled-backpressure workflows.
+The [historical baseline](baseline/README.md) records Darwin/amd64 samples.
+It predates graph coverage, explicit single-producer selection, drain-inclusive
+timing, sampled clock reads and lossless spin sends. Use fresh paired runs for
+those scenarios. Refresh the archive only during a deliberate release run.

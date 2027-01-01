@@ -168,6 +168,7 @@ func TestBatchEventProcessorCanSkipProducerGating(t *testing.T) {
 	if _, err := rb.TryNext(); err != nil {
 		t.Fatalf("first try next: %v", err)
 	}
+	rb.Publish(0)
 	if _, err := rb.TryNext(); err != nil {
 		t.Fatalf("second try next should not be gated: %v", err)
 	}
@@ -355,4 +356,5 @@ func (h internalProcessorExceptionHandler) HandleShutdownException(
 }
 
 var errInternalProcessorHandler = errors.New("internal processor handler failed")
+
 var errInternalProcessorBatchStartHandler = errors.New("internal processor batch start failed")

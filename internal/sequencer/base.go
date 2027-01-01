@@ -134,24 +134,14 @@ func (s *baseSequencer) RemoveGatingSequence(sequence *Sequence) bool {
 }
 
 func (s *baseSequencer) hasAvailableCapacityLocked(nextSequence int64) bool {
-	if len(s.gatingSequences) == 0 {
-		return true
-	}
-
 	wrapPoint := nextSequence - s.size
 	return wrapPoint <= s.minimumGatingSequenceLocked()
 }
 
 func (s *baseSequencer) minimumGatingSequenceLocked() int64 {
-	minimum := s.gatingSequences[0].Value()
-	for _, sequence := range s.gatingSequences[1:] {
-		value := sequence.Value()
-		if value < minimum {
-			minimum = value
-		}
-	}
-
-	return minimum
+	// Even without consumers, a producer may still own an unpublished slot.
+	published := s.cursor.Value()
+	return min(published, minimumGate(s.gatingSequences, published))
 }
 
 func (s *baseSequencer) capacityWaitRequestLocked(
@@ -164,6 +154,8 @@ func (s *baseSequencer) capacityWaitRequestLocked(
 		RequestedSequences: requestedSequences,
 		CurrentSequence:    s.nextSequence,
 		WrapPoint:          nextSequence - s.size,
-		GatingSequence:     baseSequencerGatingReader{sequencer: s},
+		GatingSequence: baseSequencerGatingReader{
+			sequencer: s,
+		},
 	}
 }

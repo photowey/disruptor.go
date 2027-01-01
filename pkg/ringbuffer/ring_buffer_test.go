@@ -29,20 +29,55 @@ type longEvent struct {
 	Value int64
 }
 
+func TestBarrierOwnsDependenciesAndTracksTheirProgress(t *testing.T) {
+	rb := newTestRingBuffer(t, 4)
+	first := sequence.New(0)
+	second := sequence.New(1)
+	dependencies := []*sequence.Sequence{nil, first, second}
+	barrier := rb.NewBarrier(dependencies...)
+	dependencies[1] = nil
+	if _, err := rb.TryNextN(3); err != nil {
+		t.Fatal(err)
+	}
+	rb.PublishRange(0, 2)
+	if got := barrier.Cursor(); got != 0 {
+		t.Fatalf("slowest dependency = %d, want 0", got)
+	}
+	first.Store(4)
+	if got := barrier.Cursor(); got != 1 {
+		t.Fatalf("next dependency = %d, want 1", got)
+	}
+	second.Store(4)
+	if got := barrier.Cursor(); got != 2 {
+		t.Fatalf("publication bound = %d, want 2", got)
+	}
+}
+
 func TestNewRingBufferRejectsInvalidSizes(t *testing.T) {
 	tests := []struct {
 		name string
 		size int
 	}{
-		{name: "zero", size: 0},
-		{name: "negative", size: -1},
-		{name: "not power of two", size: 3},
+		{
+			name: "zero",
+			size: 0,
+		},
+		{
+			name: "negative",
+			size: -1,
+		},
+		{
+			name: "not power of two",
+			size: 3,
+		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			_, err := ringbuffer.New(
-				event.FactoryFunc[longEvent](func() longEvent { return longEvent{} }),
+				event.FactoryFunc[longEvent](func() longEvent {
+					return longEvent{}
+				}),
 				tt.size,
 			)
 			if !errors.Is(err, ringbuffer.ErrInvalidBufferSize) {
@@ -57,7 +92,9 @@ func TestRingBufferPreallocatesValueSlotsAndReturnsPointers(t *testing.T) {
 	rb, err := ringbuffer.New(
 		event.FactoryFunc[longEvent](func() longEvent {
 			nextValue++
-			return longEvent{Value: nextValue}
+			return longEvent{
+				Value: nextValue,
+			}
 		}),
 		4,
 	)
@@ -109,7 +146,9 @@ func TestNextNReturnsHighSequenceAndPublishRangeAdvancesBarrier(t *testing.T) {
 func TestRingBufferSingleProducerOptionPublishesEvents(t *testing.T) {
 	ctx := context.Background()
 	rb, err := ringbuffer.New(
-		event.FactoryFunc[longEvent](func() longEvent { return longEvent{} }),
+		event.FactoryFunc[longEvent](func() longEvent {
+			return longEvent{}
+		}),
 		8,
 		ringbuffer.WithProducerType(ringbuffer.ProducerTypeSingle),
 	)
@@ -142,14 +181,22 @@ func TestNewRingBufferRejectsInvalidProducerType(t *testing.T) {
 		name         string
 		producerType ringbuffer.ProducerType
 	}{
-		{name: "unknown", producerType: ringbuffer.ProducerTypeUnknown},
-		{name: "out of range", producerType: ringbuffer.ProducerType(99)},
+		{
+			name:         "unknown",
+			producerType: ringbuffer.ProducerTypeUnknown,
+		},
+		{
+			name:         "out of range",
+			producerType: ringbuffer.ProducerType(99),
+		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			_, err := ringbuffer.New(
-				event.FactoryFunc[longEvent](func() longEvent { return longEvent{} }),
+				event.FactoryFunc[longEvent](func() longEvent {
+					return longEvent{}
+				}),
 				8,
 				ringbuffer.WithProducerType(tt.producerType),
 			)
@@ -187,6 +234,7 @@ func TestTryNextReturnsInsufficientCapacityWhenGatingSequenceBlocks(t *testing.T
 		t.Fatalf("third try next error = %v, want ErrInsufficientCapacity", err)
 	}
 
+	rb.PublishRange(0, 1)
 	gating.Store(0)
 	if _, err := rb.TryNext(); err != nil {
 		t.Fatalf("try next after gating advances: %v", err)
@@ -225,6 +273,7 @@ func TestRemoveGatingSequence(t *testing.T) {
 	if _, err := rb.Next(context.Background()); err != nil {
 		t.Fatalf("next without gating sequence: %v", err)
 	}
+	rb.Publish(0)
 	if _, err := rb.Next(context.Background()); err != nil {
 		t.Fatalf("second next without gating sequence: %v", err)
 	}
@@ -241,6 +290,7 @@ func TestNextUnblocksWhenGatingSequenceIsRemoved(t *testing.T) {
 	if _, err := rb.Next(ctx); err != nil {
 		t.Fatalf("first next: %v", err)
 	}
+	rb.Publish(0)
 
 	result := make(chan error, 1)
 	task := ringBufferNextTask{
@@ -284,7 +334,9 @@ func newTestRingBufferWithOptions(
 	t.Helper()
 
 	rb, err := ringbuffer.New(
-		event.FactoryFunc[longEvent](func() longEvent { return longEvent{} }),
+		event.FactoryFunc[longEvent](func() longEvent {
+			return longEvent{}
+		}),
 		size,
 		opts...,
 	)

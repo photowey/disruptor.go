@@ -12,5 +12,14 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// Package expression contains the runtime expression compiler and evaluator.
+// Package expression compiles boolean routing expressions for runtime graphs.
+//
+// [Compiler.Compile] parses literals, ${path} references, comparisons, bitwise
+// operations and short-circuit logic. A compiled [BoolExpression] can evaluate
+// multiple [Request] values. Logical operands must be booleans. Final integer
+// results use zero as false, and final strings follow strconv.ParseBool.
+//
+// Built-in scalars take precedence over custom [ValueConverter] implementations.
+// [NumberAdapter] extends conversion, comparison and final boolean conversion
+// for application-defined number types.
 package expression
